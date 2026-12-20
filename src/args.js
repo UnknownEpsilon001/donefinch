@@ -27,7 +27,7 @@ export function parse(argv) {
   if (command === 'check') {
     const [program, ...args] = tail;
     if (title !== '--' || !program?.trim() || program.startsWith('-')) {
-      throw usage('Use donefinch check ID -- PROGRAM [ARG...].');
+      throw usage('Use donefinch check ID "--" PROGRAM [ARG...]. Keep the quotes in PowerShell.');
     }
     if (process.platform === 'win32' && /\.(cmd|bat)[. ]*$/i.test(program)) {
       throw usage('Use a native executable such as node instead of a Windows batch file.');

@@ -33,6 +33,13 @@ try {
   writeFileSync(join(project, 'example.js'), 'process.exitCode = 0');
   cli('set','demo','Example','--watch','example.js');
   cli('check','demo','--','node','example.js');
+  if (win) {
+    // PowerShell consumes an unquoted -- when calling npm's .ps1 shim.
+    const output = execFileSync('pwsh.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', 'donefinch check demo "--" node example.js'],
+      {cwd: project, encoding: 'utf8', env});
+    assert.match(output, /PASSED\s+demo/);
+  }
   assert.match(cli('resume'), /PASSED\s+demo/);
   writeFileSync(join(project, 'example.js'), 'process.exitCode = 1');
   assert.match(JSON.parse(cli('resume','--hook')).hookSpecificOutput.additionalContext, /STALE\s+demo/);
