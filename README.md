@@ -27,45 +27,7 @@
 
 You'll need [Node.js 22.13+](https://nodejs.org/en/download) and npm on Windows, macOS or Linux.
 
-### Compatible tools
-
-| Tool | Setup |
-| --- | --- |
-| **Any agent with shell access** | [CLI handoffs and checks](#use-any-coding-agent) |
-| **Claude Code** · **Codex** | [Built-in hooks](docs/setup.md#agent-setup) |
-| **OpenCode** | [Local plugin](docs/setup.md#opencode) |
-| **Terminal only** | [Try the demo](#terminal-only-demo) |
-
-Hooks and the plugin also capture recent edits and commands. To enable them, [paste the install prompt](#install-with-your-ai-agent) or [run the setup commands](#install-manually).
-
-### Use any coding agent
-
-Run these commands in your project folder. Use the same environment as your agent.
-
-```sh
-# Install the CLI once
-npm install -g https://codeload.github.com/UnknownEpsilon001/donefinch/tar.gz/refs/heads/main
-
-# Set up local handoffs in this project without hooks
-donefinch init
-```
-
-<details>
-<summary><strong>Copy these instructions into your agent to enable <code>continue</code></strong></summary>
-
-```text
-Save the goal when you start and update the handoff at each milestone.
-Use donefinch handoff show to get the current revision, then run
-donefinch handoff save --revision N --goal "..." --next "..."
-with that revision and the actual goal and next step.
-Add --new-task when switching to a different goal. Leave it out when
-updating the same task. Carry forward decisions that still matter.
-
-When I say "continue", run donefinch resume --brief in the project root.
-Check the saved goal against the current files before resuming.
-```
-
-</details>
+Choose one install method. If your agent only needs shell commands, [use the CLI](#use-any-coding-agent).
 
 ### Install with your AI agent
 
@@ -107,6 +69,46 @@ Review the [hooks](docs/setup.md#agent-setup) in Codex or Claude Code via `/hook
 - **PowerShell blocks scripts** · Use `npm.cmd` and `donefinch.cmd`. See [installation help](docs/setup.md#installation-help) for offline setup and permissions.
 
 </details>
+
+### Use any coding agent
+
+Run these commands in your project folder. Use the same environment as your agent.
+
+```sh
+# Install the CLI once
+npm install -g https://codeload.github.com/UnknownEpsilon001/donefinch/tar.gz/refs/heads/main
+
+# Set up local handoffs in this project without hooks
+donefinch init
+```
+
+<details>
+<summary><strong>Copy these instructions into your agent to enable <code>continue</code></strong></summary>
+
+```text
+Save the goal when you start and update the handoff at each milestone.
+Use donefinch handoff show to get the current revision, then run
+donefinch handoff save --revision N --goal "..." --next "..."
+with that revision and the actual goal and next step.
+Add --new-task when switching to a different goal. Leave it out when
+updating the same task. Carry forward decisions that still matter.
+
+When I say "continue", run donefinch resume --brief in the project root.
+Check the saved goal against the current files before resuming.
+```
+
+</details>
+
+### Compatible tools
+
+| Tool | Setup |
+| --- | --- |
+| **Any agent with shell access** | [CLI handoffs and checks](#use-any-coding-agent) |
+| **Claude Code** · **Codex** | [Built-in hooks](docs/setup.md#agent-setup) |
+| **OpenCode** | [Local plugin](docs/setup.md#opencode) |
+| **Terminal only** | [Try the demo](#terminal-only-demo) |
+
+Hooks and the plugin also capture recent edits and commands. To enable them, [paste the install prompt](#install-with-your-ai-agent) or [run the setup commands](#install-manually).
 
 ## Try a handoff
 
