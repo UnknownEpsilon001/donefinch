@@ -1,4 +1,4 @@
 interface:
   display_name: "Donefinch"
   short_description: "Resume work and track file-backed checks across sessions"
-  default_prompt: "Use $donefinch to review project status and track the checks for this task."
+  default_prompt: "Use $donefinch to continue the current task, track its checks and save progress."

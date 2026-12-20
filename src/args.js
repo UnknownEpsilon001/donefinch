@@ -2,6 +2,36 @@ export function usage(message) {
   return Object.assign(new Error(message), { exitCode: 2 });
 }
 
+function handoff(action, flags) {
+  const command = 'handoff';
+  if (action === 'show' && !flags.length) return { command, action };
+  if (action === 'save' && !flags.length) return { command, action, stdin: true };
+  const lists = { '--done': 'done', '--decision': 'decisions', '--blocker': 'blockers',
+    '--file': 'files', '--check': 'checkIds' };
+  const input = {};
+  for (let i = 0; i < flags.length; i += 2) {
+    const key = flags[i], value = flags[i + 1];
+    if (!key.startsWith('--') || !value || value.startsWith('--')) {
+      throw usage('Supply one value per handoff flag.');
+    }
+    if (key === '--revision' && input.revision === undefined) {
+      if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+        throw usage('Use a nonnegative integer revision from donefinch handoff show.');
+      }
+      input.revision = Number(value);
+    } else if (action === 'save' && Object.hasOwn(lists, key)) {
+      (input[lists[key]] ??= []).push(value);
+    } else if (action === 'save' && ['--goal', '--status', '--next'].includes(key)
+      && !Object.hasOwn(input, key.slice(2))) {
+      input[key.slice(2)] = value;
+    } else throw usage('Unknown or duplicate handoff flag. Run donefinch --help.');
+  }
+  if (action === 'save' || (action === 'clear' && input.revision !== undefined)) {
+    return { command, action, input };
+  }
+  throw usage('Use donefinch handoff show, save or clear --revision N.');
+}
+
 /** Parse Donefinch options without interpreting the wrapped program's flags. */
 export function parse(argv) {
   const [command, id, title, ...tail] = argv;
@@ -9,6 +39,7 @@ export function parse(argv) {
     return { command: 'help' };
   }
   if (argv.length === 1 && command === '--version') return { command: 'version' };
+  if (command === 'handoff') return handoff(id, argv.slice(2));
   if (command === 'init' && (argv.length === 1 || (argv.length === 2 && id === '--auto'))) {
     return { command, auto: id === '--auto' };
   }

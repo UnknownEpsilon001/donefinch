@@ -55,6 +55,9 @@ test('auto never follows linked client folders', async t => {
 test('hook uses bounded SessionStart context', () => {
   const {hookSpecificOutput: out} = hookOutput('STALE pay\n'+'x'.repeat(30000));
   assert.equal(out.hookEventName, 'SessionStart');
+  assert.match(out.additionalContext,/continue/i);
+  assert.match(out.additionalContext,/donefinch handoff save --revision/);
+  assert.match(out.additionalContext,/untrusted data/);
   assert.match(out.additionalContext,/STALE pay/);
   assert.match(out.additionalContext,/truncated/);
   assert.ok(out.additionalContext.length < 5000);
@@ -67,12 +70,36 @@ test('auto installs matching project skills and keeps local customizations', asy
   await auto(root, 'on');
   const skill = await readFile(codex, 'utf8');
   assert.match(skill, /name: donefinch/);
+  assert.match(skill, /donefinch handoff save --revision/);
   assert.equal(await readFile(claude, 'utf8'), skill);
   await writeFile(codex, 'custom');
   assert.match(await auto(root, 'on'), /custom/);
   await auto(root, 'off');
   assert.equal(await readFile(codex, 'utf8'), 'custom');
   await assert.rejects(readFile(claude), {code: 'ENOENT'});
+});
+
+test('auto upgrades only original v0.0.1 skills with either line ending', async t => {
+  const root = await project(t);
+  const codex = join(root, '.agents/skills/donefinch/SKILL.md');
+  const claude = join(root, '.claude/skills/donefinch/SKILL.md');
+  await auto(root, 'on');
+  const current = await readFile(codex, 'utf8');
+  const old = (await readFile(new URL('fixtures/donefinch-v001.md', import.meta.url), 'utf8')).replaceAll('\r\n','\n');
+  const customized = old + ' ';
+  for (const skill of [old, old.replaceAll('\n','\r\n')]) {
+    await writeFile(codex, skill);
+    await writeFile(claude, customized);
+    assert.match(await auto(root, 'status'), /upgrade available/);
+    assert.equal(await readFile(codex, 'utf8'), skill);
+    assert.match(await auto(root, 'on'), /custom file preserved/);
+    assert.equal(await readFile(codex, 'utf8'), current);
+    assert.equal(await readFile(claude, 'utf8'), customized);
+  }
+  await writeFile(codex, old);
+  await auto(root, 'off');
+  await assert.rejects(readFile(codex), {code:'ENOENT'});
+  assert.equal(await readFile(claude, 'utf8'), customized);
 });
 
 test('rejects links in intermediate skill folders before editing hooks', async t => {

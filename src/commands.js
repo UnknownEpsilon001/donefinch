@@ -1,12 +1,29 @@
 import { usage } from './args.js';
 import { auto, hookOutput } from './auto.js';
+import { readHandoff, saveHandoff, clearHandoff } from './handoff.js';
 import { normalizeWatches, snapshot, diff } from './inputs.js';
 import { setTask, assess } from './model.js';
-import { clean, render, starter } from './report.js';
+import { clean, render, renderHandoff, starter } from './report.js';
 import { execute } from './run.js';
 import { init, read, withWriter, save } from './store.js';
 
-async function resume(root) {
+async function stdinHandoff() {
+  if (process.stdin.isTTY) throw usage('Pipe a JSON handoff or use named flags. Run donefinch --help.');
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of process.stdin) {
+    bytes += chunk.length;
+    if (bytes > 16384) throw usage('Handoff input exceeds 16 KiB.');
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+  } catch {
+    throw usage('Expected a JSON handoff on stdin. Run donefinch --help.');
+  }
+}
+
+async function resume(root, hook) {
   const { tasks } = await read(root);
   const cache = new Map();
   const rows = [];
@@ -24,7 +41,15 @@ async function resume(root) {
     }
     rows.push({ task, ...assess(task, current) });
   }
-  return render(rows);
+  const report = render(rows);
+  let saved;
+  try {
+    saved = await readHandoff(root);
+  } catch {
+    return 'Handoff unavailable. Inspect it with donefinch handoff show.\n' + report;
+  }
+  if (!saved.revision) return report;
+  return renderHandoff(saved, report, hook);
 }
 
 async function check(root, op, state, now) {
@@ -77,8 +102,19 @@ export async function dispatch(op, { root, now = () => new Date().toISOString() 
     case 'auto':
       console.log(await auto(root, op.action));
       return 0;
+    case 'handoff': {
+      if (op.action === 'show') console.log(renderHandoff(await readHandoff(root)));
+      else if (op.action === 'clear') {
+        const result = await clearHandoff(root, op.input.revision);
+        console.log('Cleared handoff at revision ' + result.revision);
+      } else {
+        const result = await saveHandoff(root, op.stdin ? await stdinHandoff() : op.input);
+        console.log('Saved handoff revision ' + result.revision);
+      }
+      return 0;
+    }
     case 'resume': {
-      const report = await resume(root);
+      const report = await resume(root, op.hook);
       console.log(op.hook ? JSON.stringify(hookOutput(report)) : report);
       return 0;
     }

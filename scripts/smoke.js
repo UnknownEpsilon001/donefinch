@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
+import manifest from '../package.json' with { type: 'json' };
 
 const tmp = mkdtempSync(join(tmpdir(), 'donefinch-pack-'));
 const project = join(tmp, 'ทดลอง Project 01');
@@ -29,7 +30,7 @@ try {
   const cli = (...args) => execFileSync(win ? 'cmd.exe' : 'donefinch',
     win ? ['/d','/c','donefinch.cmd', ...args] : args,
     {cwd: project, encoding:'utf8', env, input:''});
-  assert.equal(cli('--version').trim(), '0.0.1');
+  assert.equal(cli('--version').trim(), manifest.version);
   assert.match(cli('--help'), /resume/);
   cli('init', '--auto');
   writeFileSync(join(project, 'example.js'), 'process.exitCode = 0');
@@ -43,8 +44,16 @@ try {
     assert.match(output, /PASSED\s+demo/);
   }
   assert.match(cli('resume'), /PASSED\s+demo/);
+  cli('handoff', 'save', '--revision', '0', '--goal', 'Checkout', '--next', 'Retest',
+    '--file', 'example.js', '--check', 'demo');
+  assert.match(cli('handoff', 'show'), /Checkout/);
   writeFileSync(join(project, 'example.js'), 'process.exitCode = 1');
-  assert.match(JSON.parse(cli('resume','--hook')).hookSpecificOutput.additionalContext, /STALE\s+demo/);
+  const context = JSON.parse(cli('resume','--hook')).hookSpecificOutput.additionalContext;
+  assert.match(context, /STALE\s+demo/);
+  assert.match(context, /Retest/);
+  cli('handoff', 'clear', '--revision', '1');
+  assert.doesNotMatch(cli('resume'), /Checkout/);
+  assert.match(cli('resume'), /STALE\s+demo/);
   cli('auto','off');
   npm('uninstall', '-g', '--prefix', prefix, 'donefinch', '--offline');
   console.log('Package contents, isolated install, CLI, session hook and removal passed.');

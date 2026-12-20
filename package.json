@@ -1,7 +1,7 @@
 {
   "name": "donefinch",
-  "version": "0.0.1",
-  "description": "Resume work across Claude Code and Codex with checks tied to the files they tested.",
+  "version": "0.0.2",
+  "description": "Resume coding sessions with local task handoffs and checks tied to the files they tested.",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22.13.0" },

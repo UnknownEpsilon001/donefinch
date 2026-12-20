@@ -115,7 +115,23 @@ export async function withWriter(root, fn) {
 async function replace(dir, state) {
   const bytes = Buffer.from(JSON.stringify(validate(state)) + '\n');
   if (bytes.length > MAX_BYTES) fail(oversized);
-  const path = join(dir, 'state.json');
+  await atomicWrite(dir, 'state.json', bytes);
+}
+
+export function writeHandoff(root, bytes) {
+  return io(async () => {
+    const dir = await directory(root);
+    const lock = join(dir, 'write.lock');
+    await assertOwned(lock, owned.get(lock));
+    await checkIgnore(dir);
+    const existing = await info(join(dir, 'handoff.json'));
+    if (existing && (!existing.isFile() || existing.nlink !== 1)) fail('Unsafe handoff file.');
+    await atomicWrite(dir, 'handoff.json', bytes);
+  });
+}
+
+async function atomicWrite(dir, name, bytes) {
+  const path = join(dir, name);
   const temp = join(dir, randomUUID() + '.tmp');
   const handle = await open(temp, 'wx', 0o600);
   try {

@@ -1,6 +1,6 @@
 # Install Donefinch for the user
 
-Use this guide when the user asks you to install Donefinch and enable automatic session reports. Complete the steps you can run yourself. The user handles project trust and hook approval. Follow their permission settings and project instructions.
+Use this guide when the user asks you to install Donefinch and enable automatic session handoffs. Complete the steps you can run yourself. The user handles project trust and hook approval. Follow their permission settings and project instructions.
 
 ## 1. Identify the target
 
@@ -19,7 +19,7 @@ donefinch --version
 donefinch --help
 ```
 
-Use Node.js 22.13 or newer. If Donefinch already works and its help mentions agent skills, skip the install. If an older Donefinch build lacks skills, update it using step 3. Stop if a different program owns the command. A missing Donefinch command on a new machine is expected.
+Use Node.js 22.13 or newer. If Donefinch already works and its help lists handoff commands, skip the install. If an older Donefinch build lacks handoff support, update it using step 3. Stop if a different program owns the command. A missing Donefinch command on a new machine is expected.
 
 ## 3. Install or update once
 
@@ -31,6 +31,7 @@ npm install -g https://codeload.github.com/UnknownEpsilon001/donefinch/tar.gz/re
 
 Run `donefinch --version` and `donefinch --help` again. Confirm the executable is on PATH in the environment where the agent starts. Do not use the public npm name, switch to an unrelated fork, change machine policies or print credentials.
 
+- **Private checkout.** If the archive is unavailable and the user has Git access, use `npm install -g "git+https://github.com/UnknownEpsilon001/donefinch.git"`. Never request a token in chat.
 - **Download failed.** Check connectivity to codeload.github.com or use the offline archive instructions in the setup guide.
 - **Missing prerequisites or permission errors.** Identify the specific missing tool or permission. Use the [installation help](docs/setup.md#installation-help) for user-owned prefixes. Do not use administrator privileges or change persistent PATH settings without permission.
 
@@ -53,6 +54,7 @@ Only one supported client is needed. Do not install or authenticate a second cli
 
 ```sh
 donefinch auto status
+donefinch handoff show
 donefinch resume
 donefinch resume --hook
 ```
