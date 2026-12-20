@@ -6,7 +6,7 @@ import { validate } from './model.js';
 const MAX_BYTES = 8 * 1024 * 1024;
 const IGNORE = '*\n';
 const owned = new Map();
-const busy = 'Donefinch busy. If a writer crashed, confirm it stopped and back up .donefinch before removing .donefinch/write.lock.';
+const busy = 'Donefinch busy. Use read-only recovery. Never remove or move the lock. Ask the user before repairs.';
 const partial = 'Incomplete .donefinch directory. Retry or move it aside for inspection.';
 const oversized = 'Donefinch state exceeds 8 MiB. Narrow the watched inputs.';
 
@@ -74,6 +74,37 @@ export function read(root, { locked = false } = {}) {
     const state = await readState(dir);
     if (!locked && await info(lock)) fail(busy);
     return state;
+  });
+}
+
+// Read-only recovery may inspect the last atomic snapshots while a check owns
+// the lock. Keep the stricter reader above for all mutations.
+export function recover(root, inspect) {
+  return io(async () => {
+    const dir = await directory(root);
+    async function stamp() {
+      await directory(root);
+      await checkIgnore(dir);
+      const files = await Promise.all(['state.json','handoff.json','write.lock']
+        .map(name => info(join(dir,name))));
+      return {
+        busy: !!files[2],
+        version: JSON.stringify(files.map(s => s && [s.ino,s.size,s.ctimeMs,s.mtimeMs])),
+      };
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const before = await stamp();
+      const state = await readState(dir).catch(() => null);
+      const result = await inspect(state?.tasks ?? []);
+      const after = await stamp();
+      const changed = before.version !== after.version;
+      if (changed && !attempt) continue;
+      const provisional = changed || before.busy || after.busy;
+      const warnings = [];
+      if (provisional) warnings.push('Provisional. Read-only. Never remove or move locks. Skip saves. Ask before repairs.');
+      if (!state) warnings.push('Checks unavailable. Inspect local state before continuing.');
+      return {result, provisional, warnings};
+    }
   });
 }
 

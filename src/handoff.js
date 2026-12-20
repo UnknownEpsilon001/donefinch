@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { promisify, isDeepStrictEqual } from 'node:util';
 import { normalizePath, snapshot } from './inputs.js';
 import { read, withWriter, writeHandoff } from './store.js';
+import { activityWatermark, checkpointActivity } from './activity.js';
 
 const maxBytes = 16 * 1024;
 const fields = ['goal', 'status', 'next', 'done', 'decisions', 'blockers', 'files', 'checkIds'];
@@ -102,8 +103,8 @@ function result(record, warnings = []) {
   return {revision: record.revision, handoff: record.cleared ? null : record, warnings};
 }
 
-export async function readHandoff(root) {
-  const {tasks} = await read(root);
+export async function readHandoff(root, tasks) {
+  if (!tasks) tasks = (await read(root)).tasks;
   const record = await load(root);
   if (record.cleared) return result(record);
   const warnings = [];
@@ -123,13 +124,14 @@ export async function readHandoff(root) {
   return result(record, warnings);
 }
 
-async function update(root, expected, data) {
+async function update(root, expected, data, newTask = false) {
   return withWriter(root, async () => {
     const {tasks} = await read(root, {locked: true});
     const previous = await load(root);
     if (previous.revision !== expected || !Number.isSafeInteger(expected + 1)) {
       invalid('Handoff revision conflict. Run donefinch handoff show and reconcile changes before retrying.');
     }
+    const watermark = await activityWatermark(root).catch(() => null);
     const record = {schema: 1, revision: expected + 1};
     if (data) {
       if (data.checkIds.some(id => !tasks.some(task => task.id === id))) invalid('Unknown handoff check ID.');
@@ -142,14 +144,24 @@ async function update(root, expected, data) {
     const bytes = Buffer.from(JSON.stringify(record) + '\n');
     if (bytes.length > maxBytes) invalid('Handoff exceeds 16 KiB. Shorten the summary.');
     await writeHandoff(root, bytes);
+    try {
+      if (watermark === null) throw new Error();
+      await checkpointActivity(root, record.revision, {
+        watermark, clear: !data, complete: data?.status === 'complete',
+        newTask: newTask || previous.status === 'complete',
+      });
+    } catch {
+      return result(record, ['Handoff updated but activity cleanup failed. Review local activity.']);
+    }
     return result(record);
   });
 }
 
 export async function saveHandoff(root, input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
-      Object.keys(input).some(key => key !== 'revision' && !fields.includes(key))) invalid('Unexpected handoff field.');
-  return update(root, input.revision === undefined ? 0 : input.revision, summary(input));
+      (input.newTask !== undefined && typeof input.newTask !== 'boolean') ||
+      Object.keys(input).some(key => key !== 'revision' && key !== 'newTask' && !fields.includes(key))) invalid('Unexpected handoff field.');
+  return update(root, input.revision === undefined ? 0 : input.revision, summary(input), input.newTask);
 }
 
 export async function clearHandoff(root, expectedRevision) {

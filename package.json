@@ -1,6 +1,6 @@
 {
   "name": "donefinch",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Continue across Codex, Claude Code and OpenCode with compact project handoffs and local checks.",
   "private": true,
   "type": "module",

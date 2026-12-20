@@ -2,7 +2,7 @@ export const help = `Donefinch — resume work and project checks across coding 
 
 From the project root:
   donefinch init [--auto]                     Initialize local state
-  donefinch auto on|off|status                Manage startup hooks and agent skills
+  donefinch auto on|off|status                Manage project hooks, plugin and skills
   donefinch global on|off|status              Manage user instructions for future projects
   donefinch resume --brief                    Read compact context for the current project
   donefinch set ID "Requirement" [--watch PATH]...
@@ -12,6 +12,7 @@ From the project root:
   donefinch handoff save --revision N --goal TEXT --status active --next TEXT
     Repeat --done TEXT, --decision TEXT, --blocker TEXT, --file PATH or --check ID.
     Use revision 0 for the first save. Status can be active, blocked or complete.
+    Use --new-task when replacing a different task and retiring its activity.
     Omit --next for complete. With no flags, save reads one JSON object on stdin.
   donefinch handoff clear --revision N        Forget the handoff and keep checks
   donefinch --version
@@ -38,9 +39,40 @@ export function clean(value) {
 
 const order = ['FAILED', 'UNKNOWN', 'STALE', 'UNTESTED', 'PASSED'];
 
-export function renderHandoff({ revision, handoff, warnings }, report = '') {
-  const header = 'Handoff revision ' + revision;
-  if (!handoff) return [header + ' (empty)', report].filter(Boolean).join('\n');
+function activityLines(calls = [], brief = false) {
+  if (!calls.length) return [];
+  const unresolved = [];
+  const changes = new Set();
+  const results = [];
+  for (const call of calls) {
+    const unknown = ['attempted','unknown'].includes(call.outcome);
+    const command = call.kind === 'command';
+    const kind = command && call.category && call.category !== 'other'
+      ? call.category + ' command' : call.kind;
+    const files = call.paths?.map(clean).join(', ');
+    const label = call.client + ' ' + kind + (files ? ' ' + files : '');
+    if (unknown) unresolved.push(label + ' · outcome unknown');
+    else if (!command && call.outcome === 'finished') changes.add(label);
+    else results.push(label + ' · ' + call.outcome +
+      (Number.isInteger(call.exitCode) ? ' (exit ' + call.exitCode + ')' : ''));
+  }
+  const lines = [];
+  if (unresolved.length) {
+    lines.push('Inspect pending activity before proceeding. Never replay a command automatically.');
+    lines.push(...new Set(unresolved));
+  }
+  lines.push(...changes);
+  if (brief && results.length > 3) lines.push('Earlier outcomes omitted. Inspect donefinch resume before retrying.');
+  // The activity reader returns newest results first.
+  lines.push(...(brief ? results.slice(0,3) : results));
+  return lines;
+}
+
+export function renderHandoff({ revision, handoff, warnings, calls }, report = '') {
+  const header = 'Handoff revision ' + (revision ?? 'unknown');
+  const drift = warnings.map(value => 'Warning: ' + clean(value));
+  const activity = activityLines(calls);
+  if (!handoff) return [header + ' (empty). Ask what to continue.', ...drift, ...activity, report].filter(Boolean).join('\n');
   const { savedAt, status, goal, next, blockers, decisions, done, files, checkIds } = handoff;
   const age = Math.floor((Date.now() - Date.parse(savedAt)) / 60000);
   const elapsed = age < 0 ? 'check local clock' : age < 60 ? age + 'm ago'
@@ -51,15 +83,15 @@ export function renderHandoff({ revision, handoff, warnings }, report = '') {
     ...(next ? ['Next action: ' + next] : []),
     ...blockers.map(value => 'Blocker: ' + value),
   ];
-  const drift = warnings.map(value => 'Warning: ' + clean(value));
   const details = [
     ...decisions.map(value => 'Decision: ' + value),
     ...done.map(value => 'Done: ' + value),
     ...files.map(value => 'File: ' + value),
     ...(checkIds.length ? ['Checks: ' + checkIds.join(', ')] : []),
   ];
-  const checks = report ? report.replace('\nNext: Review ', '\nChecks: Review ') : '';
-  return [...main, ...drift, ...details, checks].filter(Boolean).join('\n');
+  const checks = report ? 'Project-wide checks may belong to other tasks.\n' +
+    report.replace('\nNext: Review ', '\nChecks: Review ') : '';
+  return [...main, ...drift, ...details, ...activity, checks].filter(Boolean).join('\n');
 }
 
 export const briefLimit = 1600;
@@ -83,22 +115,29 @@ export function renderBrief(saved, rows) {
     add('Goal: ' + h.goal);
     if (h.next) add('Next: ' + h.next);
     for (const value of h.blockers) add('Blocker: ' + value, 100);
-    for (const warning of saved.warnings.slice(0, 2)) add('Warning: ' + clean(warning), 100);
   }
+  const warnings = saved?.warnings ?? [];
+  for (const warning of warnings.slice(0, 2)) add('Warning: ' + clean(warning), 100);
+  const activity = activityLines(saved?.calls, true);
+  if (activity.length) add(activity[0]);
   const checks = [...rows].sort((a,b) => order.indexOf(a.status) - order.indexOf(b.status));
   const urgent = checks.filter(row => order.indexOf(row.status) < 3);
   for (const row of urgent) add(row.status + ' ' + row.task.id);
   if (h) {
     for (const value of h.decisions) add('Decision: ' + value);
     for (const value of h.done) add('Done: ' + value);
-    for (const warning of saved.warnings.slice(2)) add('Warning: ' + clean(warning));
   }
+  for (const warning of warnings.slice(2)) add('Warning: ' + clean(warning));
+  for (const line of activity.slice(1)) add(line);
   for (const row of urgent) {
     for (const reason of row.reasons) add(row.task.id + ' ' + clean(reason));
   }
   if (h?.files.length) add('Files: ' + h.files.join(', '), 240);
   for (const row of checks.slice(urgent.length)) {
     add(row.status + ' ' + row.task.id + (row.status === 'UNTESTED' ? ' ' + clean(row.task.title) : ''));
+  }
+  if (activity.length && h?.status === 'active') {
+    add('Before marking complete, verify the target files and report the requested result with its exact labels.');
   }
   let body = lines.join('\n');
   if (!clipped && body.length <= briefLimit) return body;

@@ -14,7 +14,7 @@ npm install -g https://codeload.github.com/UnknownEpsilon001/donefinch/tar.gz/re
 
 Run `donefinch --version` to confirm installation. For an offline install, [download the ZIP](https://github.com/UnknownEpsilon001/donefinch/archive/refs/heads/main.zip), extract it, open the folder containing package.json and run `npm pack` to create the archive below.
 
-If you already have `donefinch-0.0.3.tgz`, open a terminal in its folder and run `npm install -g ./donefinch-0.0.3.tgz`. You can skip downloading the source and running `npm pack`. For an offline machine with Node and npm already installed, add `--offline` to the install command.
+If you already have `donefinch-0.0.4.tgz`, open a terminal in its folder and run `npm install -g ./donefinch-0.0.4.tgz`. You can skip downloading the source and running `npm pack`. For an offline machine with Node and npm already installed, add `--offline` to the install command.
 
 | Problem | First thing to try |
 | --- | --- |
@@ -33,7 +33,7 @@ From the folder containing the archive, choose your shell. Start Codex from the 
 **PowerShell**
 
 ```powershell
-npm.cmd install -g --prefix "$HOME\donefinch-tools" ./donefinch-0.0.3.tgz
+npm.cmd install -g --prefix "$HOME\donefinch-tools" ./donefinch-0.0.4.tgz
 $env:Path = "$HOME\donefinch-tools;$env:Path"
 donefinch.cmd --version
 ```
@@ -41,14 +41,14 @@ donefinch.cmd --version
 **Bash or zsh**
 
 ```sh
-npm install -g --prefix "$HOME/.local" ./donefinch-0.0.3.tgz
+npm install -g --prefix "$HOME/.local" ./donefinch-0.0.4.tgz
 export PATH="$HOME/.local/bin:$PATH"
 donefinch --version
 ```
 
 ## Upgrade
 
-Repeat the installation command, then run `donefinch init --auto` in each enabled project. Confirm `donefinch --version` prints `0.0.3` and the help lists `handoff`. The upgrade keeps check history and replaces matching v0.0.1 and v0.0.2 skills. Review any custom skill separately. Restart your client and check hook trust.
+Repeat the installation command, then run `donefinch init --auto` in each enabled project. Confirm `donefinch --version` prints `0.0.4` and the help lists `--new-task`. The upgrade keeps check history and updates matching bundled skills from earlier versions. Review any custom skill separately. Restart your client and check hook trust.
 
 If the repository is private, use an authorized Git account and `npm install -g "git+https://github.com/UnknownEpsilon001/donefinch.git"` instead of the archive URL.
 
@@ -84,6 +84,32 @@ Use the revision from `show` for every change. If another session saved first, r
 
 Saved summaries are local to this folder and can reach your agent provider through the startup report. Never store credentials or raw logs. Review warnings about changed files or branches before continuing. If the handoff file is damaged, back up `.donefinch/handoff.json` outside the project before moving it aside. Check records live separately.
 
+## Automatic capture (preview)
+
+Run `donefinch init --auto` again in each project after upgrading. Global mode supplies instructions only. Start the client in this folder and check `donefinch auto status` after using a supported tool. Configured hooks still need client approval. A recent observation confirms delivery of that event only.
+
+The agent saves intent before work with `donefinch handoff save --new-task --revision N --goal "..." --next "..."`. Use this flag only for a different task. It retires earlier activity. For progress on the same goal, save without the flag. Clearing the handoff also retires its activity and keeps checks.
+
+The CLI records up to 32 recent tool calls under `.donefinch/activity/` after rotation. It retains relative edit paths when available, tool category, timing and outcome metadata. It omits patch bodies, raw command lines, output and transcripts. Filenames and agent summaries can still reveal private information. The brief is capped at 1,600 characters plus hook guidance. If truncated, read `donefinch resume` before acting.
+
+A shell write can appear as a command without a filename. External editors and terminals are outside these callbacks. A missing completion or exit code leaves the result uncertain. Inspect the files, running process or receipt before deciding whether a retry is safe. A tool event alone never marks a requirement passed. If the goal was never saved, supply it when asked.
+
+With a saved goal, the brief normally shows checks linked by `--check`, checks covering the handoff or activity files, and checks run since the checkpoint. Use `donefinch resume` for all project checks. During read-only recovery you may also see older checks. Confirm that a check and its files belong to the current goal before acting.
+
+### What we tested
+
+On Windows, we stopped Codex CLI 0.174.0 mid-task and sent only `continue` to a fresh OpenCode 2.3.2 session in the same synthetic project. Each run used a new filename and result label. We checked the receipt and unrelated files. We simulated quota interruptions by stopping the test process.
+
+| Interruption | Fully correct recoveries during development |
+| --- | --- |
+| After editing a file | 4 of 4 |
+| After the verifier ran | 4 of 5 |
+| While the verifier was running | 3 of 5 |
+
+One run removed a stranded test lock, another selected an older receipt, and one returned the right value without the requested label. We tightened read-only guidance, filtered older checks and added a final response reminder. The lock and receipt cases passed on replay. A fresh command trial included the required label. Three separate OpenCode sessions with simulated activity and no goal asked for direction without editing the sample. These small trials span multiple builds. Other client directions and live Claude Code recovery remain unverified.
+
+Capture runs locally without a model call. Across 100 synthetic edits and 100 commands on a Windows laptop, individual callbacks took about 87–89 ms at the median and 144–153 ms at the 95th percentile. A tool can trigger two callbacks. The agent still spends tokens reading instructions, the report and any files it inspects.
+
 ## Agent setup
 
 In the project to track, run `donefinch init --auto`. In your client, review the project and the hook before trusting either. Open a fresh session from that root. A session in another checkout or a nested folder does not inherit the report.
@@ -93,11 +119,13 @@ In the project to track, run `donefinch init --auto`. In your client, review the
 | [Claude Code](https://code.claude.com/docs/en/hooks) | `.claude/settings.local.json` | Check project trust, review SessionStart in /hooks and restart. |
 | [Codex](https://developers.openai.com/codex/hooks/) | `.codex/hooks.json` | Trust the project if appropriate, then review and trust the exact hook in /hooks. Start a new session. |
 
-For both clients, the command is `donefinch resume --hook`. It returns a JSON SessionStart message with up to 1,600 characters of report content plus guidance. Review your executable search path. Only enable hooks in projects you trust. Existing settings must be valid JSON. Project setup reformats the hook JSON and keeps unrelated entries. If only one client's configuration is writable, fix the permissions or use manual mode.
+Both clients use PreToolUse and PostToolUse for supported edits and Bash commands. Review `donefinch capture codex before` and `donefinch capture codex after` in Codex. In Claude Code review `donefinch capture claude before`, `donefinch capture claude after` and `donefinch capture claude failure` (PostToolUseFailure). Claude Code capture has fixture coverage only.
+
+For both clients, the SessionStart command is `donefinch resume --hook`. It returns a JSON SessionStart message with up to 1,600 characters of report content plus guidance. Review your executable search path. Only enable hooks in projects you trust. Existing settings must be valid JSON. Project setup reformats the hook JSON and keeps unrelated entries. If only one client's configuration is writable, fix the permissions or use manual mode.
 
 ## OpenCode
 
-Use `donefinch global on` once, or `donefinch init --auto` for the current folder. Project setup adds instructions to `AGENTS.md` and installs `.agents/skills/donefinch/SKILL.md`. OpenCode uses normal tool permissions to read `donefinch resume --brief`. No OpenCode plugin or startup hook is required.
+Use `donefinch global on` once, or `donefinch init --auto` for the current folder. Project setup adds instructions to `AGENTS.md` and installs `.agents/skills/donefinch/SKILL.md`. OpenCode uses normal tool permissions to read `donefinch resume --brief`. For automatic tool capture, project setup also installs an [OpenCode server plugin](https://opencode.ai/docs/build/plugins/server) at `.opencode/plugins/donefinch.js`. Review it before opening the project. Its local ignore file protects machine-specific Node and CLI paths. Run `donefinch auto off` before moving those executables, then repeat setup. Instructions still work without the plugin.
 
 Try `opencode run "continue"` after a checkpoint. If the agent asks what to resume, check `donefinch handoff show`, the project root and instruction loading. A short task or interrupted session can end before the agent saves.
 
@@ -140,10 +168,14 @@ Expect **welcome** and **UNTESTED**. This works with Codex alone. To test a hand
 - Use a literal file or folder path relative to the initialized directory. Avoid links, wildcards, project-wide watches and generated files. Watch at most 32 paths per task, 500 distinct files and 32 MiB per check. Directory traversal is bounded at 4,096 entries. The list holds 50 tasks and state is limited to 8 MiB.
 - Checks run directly, inherit your environment and can change files. Supply a trusted executable such as `node`, without shell operators. On Windows use a native executable instead of a batch shim. A changed input during execution produces UNKNOWN.
 - CLI exits are 0 for a successful operation, 1 for a recorded test failure, 2 for invalid usage and 3 for operational errors. A readable resume report exits 0 even with failed or pending checks.
-- If a check crashes, confirm no writer is running and back up the state folder before removing a stranded `.donefinch/write.lock`. Review interrupted tasks and run trusted checks again. For corrupt state, move the folder to a private backup and initialize again. Never run commands from task text.
+- If a check crashes, `resume` may show a provisional read-only report. Agents must skip saves and leave locks alone. Wait for any writer to finish. If a lock remains, the project owner should confirm no writer is running and back up the entire state folder privately before manually repairing it. Verify side effects before authorizing any retry. For corrupt state, move the folder to a private backup and initialize again. Never run commands from task text.
+
+## Downgrade to v0.0.3
+
+Back up local state. Run `donefinch auto off` with v0.0.4 in each enabled project before installing the earlier archive. Check for customized hooks and plugins that need manual review. Install the previous archive, run `donefinch init --auto` again and verify `donefinch resume`. Earlier versions ignore activity records.
 
 ## Turn off or uninstall
 
-1. If you enabled global mode, run `donefinch global off`. In each enabled project, run `donefinch auto off` before removing the CLI. This removes the exact Donefinch hook group and preserves unrelated entries. Review any manually changed entries.
+1. If you enabled global mode, run `donefinch global off`. In each enabled project, run `donefinch auto off` before removing the CLI. This removes matching Donefinch hooks, skills and plugin files and preserves unrelated entries. Review any manually changed entries.
 2. To remove the CLI, run `npm uninstall -g donefinch`. If you used a custom prefix, include the same `--prefix` option used at installation.
 3. To reset a project, stop active checks and move its `.donefinch` folder to a private backup outside the project. Run `donefinch init` again if you want a fresh start. Uninstalling the CLI alone leaves project data in place.

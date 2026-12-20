@@ -9,8 +9,13 @@ function handoff(action, flags) {
   const lists = { '--done': 'done', '--decision': 'decisions', '--blocker': 'blockers',
     '--file': 'files', '--check': 'checkIds' };
   const input = {};
-  for (let i = 0; i < flags.length; i += 2) {
-    const key = flags[i], value = flags[i + 1];
+  for (let i = 0; i < flags.length;) {
+    const key = flags[i++];
+    if (action === 'save' && key === '--new-task' && !input.newTask) {
+      input.newTask = true;
+      continue;
+    }
+    const value = flags[i++];
     if (!key.startsWith('--') || !value || value.startsWith('--')) {
       throw usage('Supply one value per handoff flag.');
     }

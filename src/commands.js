@@ -1,11 +1,12 @@
 import { usage } from './args.js';
 import { auto, configureGlobal, hookOutput } from './auto.js';
 import { readHandoff, saveHandoff, clearHandoff } from './handoff.js';
+import { readActivity } from './activity.js';
 import { normalizeWatches, snapshot, diff } from './inputs.js';
 import { setTask, assess } from './model.js';
 import { clean, render, renderBrief, renderHandoff, starter } from './report.js';
 import { execute } from './run.js';
-import { init, read, withWriter, save } from './store.js';
+import { init, read, recover, withWriter, save } from './store.js';
 
 async function stdinHandoff() {
   if (process.stdin.isTTY) throw usage('Pipe a JSON handoff or use named flags. Run donefinch --help.');
@@ -23,8 +24,7 @@ async function stdinHandoff() {
   }
 }
 
-async function resume(root, brief) {
-  const { tasks } = await read(root);
+async function checks(root, tasks) {
   const cache = new Map();
   const rows = [];
   for (const task of tasks) {
@@ -41,16 +41,45 @@ async function resume(root, brief) {
     }
     rows.push({ task, ...assess(task, current) });
   }
-  let saved;
-  try {
-    saved = await readHandoff(root);
-  } catch {
-    return 'Handoff unavailable. Ask before continuing. Inspect it with donefinch handoff show.\n' +
-      (brief ? renderBrief(null, rows) : render(rows));
+  return rows;
+}
+
+async function resume(root, brief) {
+  const {result: [rows, saved, activity], provisional, warnings} = await recover(root, tasks =>
+    Promise.all([
+      checks(root, tasks),
+      readHandoff(root, tasks).catch(() => ({
+        handoff: null, warnings: ['Handoff unavailable. Ask before continuing.'],
+      })),
+      readActivity(root).catch(() => ({
+        calls: [], warnings: ['Activity unavailable. Verify current files before continuing.'],
+      })),
+    ]));
+  if (provisional) {
+    for (const row of rows) {
+      if (row.task.last?.kind !== 'exit') continue;
+      row.status = 'UNKNOWN';
+      row.reasons = ['A writer may be replacing this result.'];
+      row.task = {...row.task,last:null};
+    }
   }
-  if (brief) return renderBrief(saved, rows);
+  saved.warnings.unshift(...warnings, ...activity.warnings);
+  saved.calls = activity.calls;
+  if (activity.calls.length && saved.handoff?.status === 'complete') {
+    saved.warnings.unshift('Activity after completion. Ask which task to continue.');
+  }
+  if (brief) {
+    // Project-wide history can point at an entirely different interrupted task.
+    const h = saved.handoff;
+    if (!h || provisional) return renderBrief(saved, rows);
+    const files = [...h.files, ...activity.calls.flatMap(call => call.paths)];
+    const relevant = rows.filter(({task}) => h.checkIds.includes(task.id) ||
+      task.last?.at >= h.savedAt ||
+      task.watch.some(path => files.some(file => file === path || file.startsWith(path + '/'))));
+    return renderBrief(saved, relevant);
+  }
   const report = render(rows);
-  if (!saved.revision) return report;
+  if (!saved.revision && !saved.calls.length && !saved.warnings.length) return report;
   return renderHandoff(saved, report);
 }
 
@@ -108,12 +137,18 @@ export async function dispatch(op, { root, now = () => new Date().toISOString() 
       console.log(await auto(root, op.action));
       return 0;
     case 'handoff': {
-      if (op.action === 'show') console.log(renderHandoff(await readHandoff(root)));
+      if (op.action === 'show') {
+        const {result, warnings} = await recover(root, tasks => readHandoff(root, tasks));
+        result.warnings.unshift(...warnings);
+        console.log(renderHandoff(result));
+      }
       else if (op.action === 'clear') {
         const result = await clearHandoff(root, op.input.revision);
+        for (const warning of result.warnings) console.error(warning);
         console.log('Cleared handoff at revision ' + result.revision);
       } else {
         const result = await saveHandoff(root, op.stdin ? await stdinHandoff() : op.input);
+        for (const warning of result.warnings) console.error(warning);
         console.log('Saved handoff revision ' + result.revision);
       }
       return 0;

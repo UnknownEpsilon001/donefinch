@@ -5,6 +5,51 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { init } from '../src/store.js';
 import { auto, hookOutput } from '../src/auto.js';
+import { parse } from '../src/args.js';
+import { readActivity, recordActivity } from '../src/activity.js';
+
+test('status reports latest observation even with an older unfinished command', async t => {
+  const root = await project(t);
+  const event = {client:'codex',session:'trial',kind:'command',phase:'before'};
+  await recordActivity(root,{...event,call:'a'});
+  await recordActivity(root,{...event,call:'b'});
+  await recordActivity(root,{...event,call:'b',phase:'after',outcome:'finished'});
+  const {at} = (await readActivity(root)).calls.find(call=>call.outcome==='finished');
+  assert.ok((await auto(root,'status')).includes('codex: observed ' + at));
+});
+
+test('new task boundaries are explicit and only valid on save', () => {
+  assert.deepEqual(parse(['handoff','save','--new-task','--goal','Next','--revision','1']).input,
+    {newTask:true, goal:'Next', revision:1});
+  assert.throws(() => parse(['handoff','clear','--new-task']));
+  assert.throws(() => parse(['handoff','save','--new-task','--new-task']));
+});
+
+test('auto adds and removes exact capture hooks, preserving other groups and custom plugins', async t => {
+  const root = await project(t);
+  const plugin = join(root,'.opencode/plugins/donefinch.js');
+  const path = join(root,'.codex/hooks.json');
+  const other = {matcher:'Bash', hooks:[{type:'command',command:'echo keep'}]};
+  await mkdir(join(root,'.codex'));
+  await writeFile(path,JSON.stringify({hooks:{PreToolUse:[other]}}));
+  await auto(root,'on');
+  assert.match(await auto(root,'on'),/OpenCode plugin: on/);
+  assert.match(await readFile(plugin,'utf8'),/capture/);
+  for (const [file,client] of [[path,'codex'],[join(root,'.claude/settings.local.json'),'claude']]) {
+    const {hooks} = JSON.parse(await readFile(file,'utf8'));
+    const events = {PreToolUse:'before',PostToolUse:'after'};
+    if (client === 'claude') events.PostToolUseFailure = 'failure';
+    for (const [name, phase] of Object.entries(events)) {
+      const cmd = 'donefinch capture ' + client + ' ' + phase;
+      assert.equal(hooks[name].filter(group => group.hooks[0].command === cmd).length,1);
+    }
+  }
+  await writeFile(plugin,'custom');
+  assert.match(await auto(root,'on'),/custom/);
+  await auto(root,'off');
+  assert.equal(await readFile(plugin,'utf8'),'custom');
+  assert.deepEqual(JSON.parse(await readFile(path,'utf8')),{hooks:{PreToolUse:[other]}});
+});
 
 async function project(t) {
   const root = await mkdtemp(join(tmpdir(), 'donefinch-auto-'));

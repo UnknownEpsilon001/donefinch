@@ -33,6 +33,9 @@ try {
   assert.equal(cli('--version').trim(), manifest.version);
   assert.match(cli('--help'), /resume/);
   cli('init', '--auto');
+  const plugin = join(project, '.opencode', 'plugins', 'donefinch.js');
+  assert.ok(existsSync(plugin));
+  assert.match(cli('auto','status'), /capture: on/);
   const instructions = join(project, 'AGENTS.md');
   assert.match(readFileSync(instructions,'utf8'), /donefinch resume --brief/);
   writeFileSync(join(project, 'example.js'), 'process.exitCode = 0');
@@ -49,6 +52,17 @@ try {
   cli('handoff', 'save', '--revision', '0', '--goal', 'Checkout', '--next', 'Retest',
     '--file', 'example.js', '--check', 'demo');
   assert.match(cli('handoff', 'show'), /Checkout/);
+  const event = {session_id:'offline',tool_use_id:'build',tool_name:'Bash',
+    tool_input:{command:'npm run build -- CANARY'},tool_response:{exit_code:1}};
+  for (const phase of ['before','after']) {
+    const output = execFileSync(win ? 'cmd.exe' : 'donefinch',
+      [...(win ? ['/d','/c','donefinch.cmd'] : []),'capture','codex',phase],
+      {cwd:project,env,encoding:'utf8',input:JSON.stringify(event)});
+    assert.equal(output,'');
+  }
+  const brief = cli('resume','--brief');
+  assert.match(brief,/build command.*failed.*exit 1/);
+  assert.doesNotMatch(brief,/CANARY/);
   writeFileSync(join(project, 'example.js'), 'process.exitCode = 1');
   const context = JSON.parse(cli('resume','--hook')).hookSpecificOutput.additionalContext;
   assert.match(context, /STALE\s+demo/);
@@ -58,6 +72,7 @@ try {
   assert.doesNotMatch(cli('resume'), /Checkout/);
   assert.match(cli('resume'), /STALE\s+demo/);
   cli('auto','off');
+  assert.equal(existsSync(plugin), false);
   assert.equal(existsSync(instructions), false);
   npm('uninstall', '-g', '--prefix', prefix, 'donefinch', '--offline');
   console.log('Package contents, isolated install, CLI, session hook and removal passed.');

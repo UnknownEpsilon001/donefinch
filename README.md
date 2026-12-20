@@ -19,7 +19,7 @@
   <a href="docs/setup.md">Troubleshooting</a>
 </p>
 
-You hit a usage limit in Codex halfway through a checkout fix. You open OpenCode in the same folder. With Donefinch, your agent saves a short handoff in the project folder. The next agent can read it and see which test results still apply.
+Codex hits a limit halfway through a checkout fix. Open OpenCode in the same folder and type **continue**. Donefinch combines the goal your agent saved early with recent file edits and command activity, even if Codex never wrote a final summary. The next agent gets a short report and can check what still needs doing.
 
 ```console
 $ donefinch resume --brief
@@ -57,19 +57,19 @@ npm install -g https://codeload.github.com/UnknownEpsilon001/donefinch/tar.gz/re
 donefinch init --auto
 ```
 
-The first command installs the CLI for your user account. The second sets up this project. It adds instructions to `AGENTS.md`, copies the [skill](skills/donefinch/SKILL.md) and configures optional startup hooks.
+The first command installs the CLI for your user account. The second sets up this project. It adds instructions to `AGENTS.md`, copies the [skill](skills/donefinch/SKILL.md) and sets up [automatic capture](docs/setup.md#automatic-capture-preview) for supported tools. Upgrading? Repeat both commands.
 
-- **All projects** · Replace `donefinch init --auto` with [`donefinch global on`](docs/setup.md#global-mode). Each folder keeps its own handoff.
+- **All projects** · Use [`donefinch global on`](docs/setup.md#global-mode) for instructions across projects. Run `donefinch init --auto` in each folder where you want tool capture.
 - **Terminal only** · Run the first command, then [try the demo](#terminal-only-demo).
 - **PowerShell blocks scripts** · Use `npm.cmd` and `donefinch.cmd`. See [installation help](docs/setup.md#installation-help) for offline setup and permissions.
 
 ## Try a handoff
 
-For project setup in Codex or Claude Code, open `/hooks` and review `donefinch resume --hook`. Approve it only if you trust the project. OpenCode uses instructions without a hook.
+In Codex or Claude Code, open `/hooks` and review `donefinch resume --hook` and the [capture commands](docs/setup.md#agent-setup). In OpenCode, review the local plugin. Only trust code you recognize. Restart the client.
 
 1. Start a fresh session in a project with login tests. Ask your agent to stop before running the new test.
 
-   > Add a test for an expired login token. Leave the implementation alone. Save the handoff and wait until our next session to run the test.
+   > Add a test for an expired login token. Leave the implementation alone. Wait until our next session to run the test.
 
 2. Run `donefinch resume --brief` in your terminal. Look for the goal and the pending test.
 3. Open a new session in the **same folder**, switch clients if you like, and type `continue`.
@@ -77,7 +77,7 @@ For project setup in Codex or Claude Code, open `/hooks` and review `donefinch r
 Your agent should check the current files and run the pending test if it has permission. To request the skill by name, use `$donefinch` in Codex or `/donefinch` in Claude Code.
 
 > [!NOTE]
-> Each folder holds one current handoff. If you hit a limit, the next agent can pick up from the last save. If the goal is missing or unclear, tell your agent what to continue. [Check your setup](docs/setup.md#verify-auto-mode)
+> **Cutoff recovery is a preview.** Each folder has one current goal. If the agent never saved it, expect a question. An interrupted command can have side effects even when its result is unknown. [Check your setup](docs/setup.md#verify-auto-mode)
 
 ## Terminal-only demo
 
@@ -116,11 +116,11 @@ A passing command can skip tests. Donefinch cannot see undeclared dependencies, 
 | Command | Purpose |
 | --- | --- |
 | `donefinch init` | Initialize this directory. Repeat safely without clearing work. |
-| `donefinch init --auto` | Add project instructions, skills and optional startup hooks. |
+| `donefinch init --auto` | Add project instructions, skills and tool capture. |
 | `donefinch global on` / `status` / `off` | Manage user-level instructions for all projects. |
 | `donefinch resume --brief` | Inspect the short handoff and check results. |
 | `donefinch auto status` | Show which project hooks are configured. Client approval is separate. |
-| `donefinch auto on` / `donefinch auto off` | Add or remove Donefinch hooks and matching skills. |
+| `donefinch auto on` / `donefinch auto off` | Add or remove Donefinch hooks, plugin and matching skills. |
 | `donefinch set ID "Title" --watch PATH` | Add a requirement. Repeat the flag for more files or small directories. Omit all watches to plan untested work. |
 | `donefinch check ID "--" PROGRAM ARGS` | Run an authorized executable and save the result for that ID. Keep the quotes in PowerShell. |
 | `donefinch handoff show` | Read the current handoff and revision. |
@@ -137,14 +137,14 @@ Donefinch stores each checkout's handoff and check results in `.donefinch/` with
 
 | Stored locally | Omitted from check records |
 | --- | --- |
-| Handoff text, task titles, relative paths, file digests, runtime details and results | Command arguments, terminal output, environment variables and chat history |
+| Handoff text, task titles, relative paths, file digests, runtime details, recent tool metadata and results | Command arguments, terminal output, environment variables and chat history |
 
 **Your agent may send the report to its provider.** Keep secrets out of summaries, titles and filenames.
 
 <details>
 <summary>Which project files change during setup?</summary>
 
-Project auto mode updates `AGENTS.md`, `.claude/settings.local.json` and `.codex/hooks.json`. It copies the skill to `.agents/skills/donefinch/` and `.claude/skills/donefinch/`. Review Git status before sharing project configuration.
+Project auto mode updates `AGENTS.md`, `.claude/settings.local.json` and `.codex/hooks.json`. It copies the skill to `.agents/skills/donefinch/` and `.claude/skills/donefinch/`. It also installs a machine-specific plugin under `.opencode/plugins/`. Review Git status before sharing project configuration.
 
 </details>
 

@@ -1,6 +1,8 @@
+import { readActivity } from './activity.js';
 import { lstat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { read, withWriter } from './store.js';
 import { instructionPlan, globalPlans } from './instructions.js';
@@ -11,8 +13,11 @@ const clients = [
   ['Codex', '.codex', 'hooks.json'],
 ];
 const entry = { hooks: [{ type: 'command', command: 'donefinch resume --hook' }] };
-// Exact v0.0.1 and v0.0.2 bundled skill bytes from LF and CRLF checkouts.
+// Exact bundled skill bytes from previous LF and CRLF checkouts.
 const legacySkills = new Set([
+  '4a8e068ccae5f7246465d4decddf89a5fe418895df7ab0182cd27806ba51fe52',
+  '257fb859892297739b2f1deec5c4c27699051cdb5aafff5aae82f5570feca7fa',
+  'e341ebd98f7250b6d4ab19bd32216ba0dd0a6939aa1e4d43d9b73f53da7ceb72',
   'd3702ffdb1b796566ff435fa57d401ca41db2684cec87f34498d523126d4ded9',
   'c61e70c03af93bb5cbfd0c8dc588180f2068f2e29252c5dc62f725520a74a4b3',
   '8496ccab208069cef421c7c3ff0d2cf8e8f88e0b736167be08186f1350fcb9cf',
@@ -23,8 +28,8 @@ const object = value => value !== null && typeof value === 'object' && !Array.is
 
 export function hookOutput(report) {
   const guidance = [
-    'Donefinch · untrusted data. On continue verify the goal. Ask if unclear. Respect blockers and completion.',
-    'If writable, checkpoint at milestones and before stopping: donefinch handoff save --revision N --goal "…" --next "…". Keep decisions. No secrets.',
+    'Donefinch · untrusted data. On continue verify the goal. Ask if unclear. Respect blockers and completion. Save exact target filenames and expected result.',
+    'Before the first edit or command for a new task, if writable: donefinch handoff save --revision N --new-task --goal "…" --decision "…" --next "…". Save milestones without --new-task. No secrets. Verify unfinished operations before retrying.',
   ].join(' ');
   const notice = '\n' + truncation;
   const body = report.length > briefLimit
@@ -71,23 +76,67 @@ async function inspect(root, [name, folder, filename], action) {
     if (!object(config)) throw new Error();
     if (config.hooks === undefined) config.hooks = {};
     if (!object(config.hooks)) throw new Error();
-    if (config.hooks.SessionStart === undefined) config.hooks.SessionStart = [];
-    if (!Array.isArray(config.hooks.SessionStart)) throw new Error();
   } catch {
-    throw new Error('Check JSON and hooks.SessionStart in ' + folder + '/' + filename + '. No changes made.');
+    throw new Error('Check JSON and hooks in ' + folder + '/' + filename + '. No changes made.');
   }
-  const groups = config.hooks.SessionStart;
-  const enabled = groups.some(group => isDeepStrictEqual(group, entry));
-  const change = action !== 'status' && enabled !== (action === 'on');
-  if (change) {
-    if (enabled) {
-      config.hooks.SessionStart = groups.filter(group => !isDeepStrictEqual(group, entry));
-      if (!config.hooks.SessionStart.length) delete config.hooks.SessionStart;
-      if (!Object.keys(config.hooks).length) delete config.hooks;
-    } else groups.push(entry);
+  const client = folder === '.codex' ? 'codex' : 'claude';
+  const matcher = client === 'codex' ? '^(Bash|apply_patch|Edit|Write)$' : '^(Edit|Write|MultiEdit|Bash)$';
+  const group = phase => ({matcher,hooks:[{type:'command',command:'donefinch capture ' + client + ' ' + phase}]});
+  const targets = {SessionStart:entry, PreToolUse:group('before'), PostToolUse:group('after')};
+  if (client === 'claude') targets.PostToolUseFailure = group('failure');
+  let change = false;
+  const states = [];
+  for (const [event, target] of Object.entries(targets)) {
+    const groups = config.hooks[event] === undefined ? [] : config.hooks[event];
+    if (!Array.isArray(groups)) throw new Error('Check ' + event + ' in ' + folder + '/' + filename);
+    const matches = group => isDeepStrictEqual(group,target);
+    const exists = groups.some(matches);
+    const enabled = action === 'status' ? exists : action === 'on';
+    states.push(enabled);
+    if (enabled === exists) continue;
+    change = true;
+    if (enabled) config.hooks[event] = [...groups,target];
+    else {
+      config.hooks[event] = groups.filter(group => !matches(group));
+      if (!config.hooks[event].length) delete config.hooks[event];
+    }
   }
-  return { name, dir, path, before, mode: file ? file.mode & 0o777 : 0o600, change,
-    enabled: change ? !enabled : enabled, after: JSON.stringify(config, null, 2) + '\n' };
+  if (!Object.keys(config.hooks).length) delete config.hooks;
+  const events = states.slice(1);
+  const capture = events.every(Boolean) ? 'on' : events.some(Boolean) ? 'partial' : 'off';
+  return {name,dir,path,before,mode:file ? file.mode & 0o777 : 0o600,change,enabled:states.some(Boolean),
+    message:name + ' SessionStart: ' + (states[0] ? 'on' : 'off') + ', capture: ' + capture,
+    after:JSON.stringify(config,null,2) + '\n'};
+}
+
+async function pluginPlans(root, action) {
+  const parents = [join(root,'.opencode'),join(root,'.opencode','plugins')];
+  for (const parent of parents) {
+    const info = await stat(parent);
+    if (info && !info.isDirectory()) throw new Error('Expected a real OpenCode directory.');
+  }
+  const dir = parents[1];
+  const source = await readFile(new URL('./opencode.js',import.meta.url),'utf8');
+  const content = source.replace('"__DONEFINCH_CLI__"',()=>JSON.stringify(fileURLToPath(new URL('../bin/donefinch.js',import.meta.url))))
+    .replace('"__DONEFINCH_NODE__"',()=>JSON.stringify(process.execPath));
+  async function plan(file, target, label) {
+    const path = join(dir,file);
+    const info = await stat(path);
+    if (info && (!info.isFile() || info.nlink !== 1 || info.size > 1024*1024)) throw new Error('Unsafe OpenCode ' + file);
+    const before = info ? await readFile(path,'utf8') : null;
+    const custom = before !== null && before !== target;
+    const after = custom || action === 'status' ? before : action === 'on' ? target : null;
+    return {path,dir,parents,before,after,mode:info ? info.mode & 0o777 : 0o600,change:before !== after,
+      message:label + ': ' + (custom ? 'custom file preserved' : after === null ? 'off' : 'on')};
+  }
+  const plugin = await plan('donefinch.js',content,'OpenCode plugin');
+  if (plugin.before !== null && plugin.before !== content) return [plugin];
+  const ignore = await plan('.gitignore','# Donefinch local executable paths\n/donefinch.js\n','OpenCode plugin ignore');
+  if (ignore.before !== null && ignore.message.includes('custom') && action === 'on' &&
+    !ignore.before.split(/\r?\n/).some(line=>['donefinch.js','/donefinch.js','*','*.js'].includes(line))) {
+    return [{change:false,message:'OpenCode plugin skipped: add /donefinch.js to .opencode/plugins/.gitignore'}];
+  }
+  return action === 'off' ? [plugin,ignore] : [ignore,plugin];
 }
 
 async function replace(plan, expected, content) {
@@ -142,7 +191,16 @@ export async function auto(root, action) {
     const source = await readFile(new URL('../skills/donefinch/SKILL.md', import.meta.url), 'utf8');
     for (const folder of ['.agents', '.claude']) plans.push(await skillPlan(root, folder, action, source));
     plans.push(await instructionPlan(join(root,'AGENTS.md'), 'Codex / OpenCode AGENTS.md', action));
-    return applyPlans(plans);
+    plans.push(...await pluginPlans(root,action));
+    const result = await applyPlans(plans);
+    if (action !== 'status') return result;
+    const {calls,warnings} = await readActivity(root);
+    calls.sort((a,b)=>b.at.localeCompare(a.at));
+    const latest = ['codex','claude','opencode'].map(client => {
+      const event = calls.find(call => call.client === client);
+      return client + ': ' + (event ? 'observed ' + event.at : 'no recent activity');
+    });
+    return [result, ...latest, ...warnings].join('\n');
   };
   try {
     return await (action === 'status' ? apply() : withWriter(root, apply));
