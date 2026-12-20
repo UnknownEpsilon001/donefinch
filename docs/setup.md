@@ -4,6 +4,16 @@
 
 ## Installation help
 
+Install or update from any folder with Git access to the private repository.
+
+```sh
+npm install -g "git+https://github.com/UnknownEpsilon001/donefinch.git"
+```
+
+If authentication fails, check `git ls-remote https://github.com/UnknownEpsilon001/donefinch.git HEAD`. Sign in with an authorized account using your Git credential manager. If you use GitHub CLI, `gh auth login` and `gh auth setup-git` can configure Git access. Keep tokens out of command lines.
+
+If Git is unavailable, [download the ZIP](https://github.com/UnknownEpsilon001/donefinch/archive/refs/heads/main.zip), extract it, open the folder containing package.json and run `npm pack` to create the archive below.
+
 If you already have `donefinch-0.0.1.tgz`, open a terminal in its folder and run `npm install -g ./donefinch-0.0.1.tgz`. You can skip downloading the source and running `npm pack`. For an offline machine with Node and npm already installed, add `--offline` to the install command.
 
 | Problem | First thing to try |
@@ -46,6 +56,15 @@ In the project to track, run `donefinch init --auto`. In the client you use revi
 | [Codex](https://developers.openai.com/codex/hooks/) | `.codex/hooks.json` | Trust the project if appropriate, then review and trust the exact hook in /hooks. Start a new session. |
 
 For both clients, the command is `donefinch resume --hook`. It returns a JSON SessionStart message with up to 4,200 characters of report content plus guidance. Review your executable search path. Only enable hooks in projects you trust. Existing settings must be valid JSON. The CLI reformats files it changes, keeps unrelated entries and never edits global configuration. If only one client's configuration is writable, fix the permissions or use manual mode.
+
+## Agent skill
+
+Run `donefinch init --auto` once per project. If you enabled hooks before installing the bundled skill, run `donefinch auto on` again. This keeps existing tasks and adds missing skill files. Start a new session to discover them.
+
+- Codex reads `.agents/skills/donefinch/SKILL.md`. Try `$donefinch Review the current checks and explain what changed.`
+- Claude Code reads `.claude/skills/donefinch/SKILL.md`. Try `/donefinch` in a supported session.
+
+The hook supplies a report at session start. The skill explains how to use the CLI during a task. Auto mode preserves differing files at these paths, including older copies. If status says "custom file preserved", review and back up that file before moving it aside and enabling auto mode again. Auto off removes matching skill files and leaves custom copies in place.
 
 ## Verify auto mode
 

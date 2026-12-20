@@ -2,7 +2,7 @@ export const help = `Donefinch — resume project checks across coding sessions
 
 From the project root:
   donefinch init [--auto]                     Initialize local state
-  donefinch auto on|off|status                Manage SessionStart hooks
+  donefinch auto on|off|status                Manage startup hooks and agent skills
   donefinch set ID "Requirement" [--watch PATH]...
   donefinch check ID "--" PROGRAM [ARG...]
   donefinch resume                            Review results without running checks

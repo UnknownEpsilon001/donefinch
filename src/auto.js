@@ -26,6 +26,24 @@ async function stat(path) {
   catch (err) { if (err.code !== 'ENOENT') throw err; }
 }
 
+async function skillPlan(root, folder, action, source) {
+  const parents = [join(root, folder), join(root, folder, 'skills'), join(root, folder, 'skills', 'donefinch')];
+  for (const parent of parents) {
+    const info = await stat(parent);
+    if (info && !info.isDirectory()) throw new Error('Expected a real skill directory in ' + folder);
+  }
+  const dir = parents.at(-1);
+  const path = join(dir, 'SKILL.md');
+  const file = await stat(path);
+  if (file && (!file.isFile() || file.size > 1024 * 1024)) throw new Error('Unsafe skill in ' + folder);
+  const before = file ? await readFile(path, 'utf8') : null;
+  const custom = before !== null && before !== source;
+  const after = custom || action === 'status' ? before : action === 'on' ? source : null;
+  const label = custom ? 'custom file preserved' : after === null ? 'off' : 'on';
+  return { dir, parents, path, before, after, change: before !== after,
+    mode: file ? file.mode & 0o777 : 0o600, message: folder + '/skills/donefinch: ' + label };
+}
+
 async function inspect(root, [name, folder, filename], action) {
   const dir = join(root, folder);
   const path = join(dir, filename);
@@ -61,8 +79,10 @@ async function inspect(root, [name, folder, filename], action) {
 
 async function replace(plan, expected, content) {
   const { path, dir, mode } = plan;
-  if (!(await stat(dir))) await mkdir(dir, { mode: 0o700 });
-  if (!(await lstat(dir)).isDirectory()) throw new Error('Client directory changed.');
+  for (const parent of plan.parents ?? [dir]) {
+    if (!(await stat(parent))) await mkdir(parent, { mode: 0o700 });
+    if (!(await lstat(parent)).isDirectory()) throw new Error('Client directory changed.');
+  }
   const file = await stat(path);
   if ((file && !file.isFile()) || (file ? await readFile(path, 'utf8') : null) !== expected)
     throw new Error('Agent settings changed. Check donefinch auto status and retry.');
@@ -80,6 +100,8 @@ export async function auto(root, action) {
   const apply = async () => {
     await read(root, {locked: action !== 'status'});
     const plans = await Promise.all(clients.map(client => inspect(root, client, action)));
+    const source = await readFile(new URL('../skills/donefinch/SKILL.md', import.meta.url), 'utf8');
+    for (const folder of ['.agents', '.claude']) plans.push(await skillPlan(root, folder, action, source));
     const applied = [];
     try {
       for (const plan of plans.filter(p => p.change)) {
@@ -90,7 +112,7 @@ export async function auto(root, action) {
       for (const plan of applied.reverse()) await replace(plan, plan.after, plan.before);
       throw err;
     }
-    const lines = plans.map(p => p.name + ' SessionStart: ' + (p.enabled ? 'on' : 'off'));
+    const lines = plans.map(p => p.message ?? (p.name + ' SessionStart: ' + (p.enabled ? 'on' : 'off')));
     if (plans.some(p => p.enabled)) {
       lines.push('Keep donefinch on PATH. Restart in this root and review the hook in /hooks. Configured hooks still need client trust.');
     }

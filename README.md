@@ -13,29 +13,17 @@ PASSED    login   Reject expired tokens
 
 ## 1. Install once
 
-Already installed? If `donefinch --version` prints `0.0.1`, [skip to setup](#2-enable-auto-mode).
+Already installed with the bundled skill? [Skip to setup](#2-enable-auto-mode). If you used the earlier ZIP preview, run the install command once to get the skill.
 
-1. Install [Node.js LTS](https://nodejs.org/en/download) with npm. Use Node 22.13 or newer.
-2. [Download Donefinch from GitHub](https://github.com/UnknownEpsilon001/donefinch/archive/refs/heads/main.zip) and extract the ZIP. This private preview requires repository access.
-3. Open a terminal **in the extracted folder containing `package.json`**. On Windows, right-click inside that folder and choose **Open in Terminal**.
-
-**Windows PowerShell**
-
-```powershell
-npm.cmd pack
-npm.cmd install -g ./donefinch-0.0.1.tgz
-donefinch.cmd --version
-```
-
-**macOS or Linux**
+With [Node.js](https://nodejs.org/en/download) 22.13+, npm and [Git](https://git-scm.com/downloads) installed, run this from any folder on Windows, macOS or Linux.
 
 ```sh
-npm pack
-npm install -g ./donefinch-0.0.1.tgz
-donefinch --version
+npm install -g "git+https://github.com/UnknownEpsilon001/donefinch.git"
 ```
 
-Expect `0.0.1`. You can now remove the extracted folder. [Install errors or no admin access?](docs/setup.md#installation-help)
+Git needs access to this private repository. Sign in to GitHub if prompted. In Windows PowerShell, use `npm.cmd` if scripts are blocked. Run `donefinch --version` to check the install. Expect `0.0.1`.
+
+[Private repo access, offline installation and PATH help](docs/setup.md#installation-help)
 
 ## 2. Enable auto mode
 
@@ -45,7 +33,7 @@ Open a terminal **in the project you want to work on**. Run this once per projec
 donefinch init --auto
 ```
 
-In PowerShell, use `donefinch.cmd` in place of `donefinch` if scripts are blocked. Auto mode adds a startup command to both clients' project settings. Only the client you use needs to be installed.
+In PowerShell, use `donefinch.cmd` in place of `donefinch` if scripts are blocked. Auto mode adds a startup command and the Donefinch skill for both clients in this project. Only the client you use needs to be installed.
 
 1. Start `codex` in that same folder. Review the project trust prompt.
 2. Inside Codex, type `/hooks`. Review the **SessionStart** entry for `donefinch resume --hook`. Approve it only if you trust this project.
@@ -55,7 +43,7 @@ In PowerShell, use `donefinch.cmd` in place of `donefinch` if scripts are blocke
 
 ## 3. Ask Codex to track a task
 
-Try this in a project that has tests. Replace “login” with a feature in your project.
+The bundled [Donefinch skill](skills/donefinch/SKILL.md) teaches the agent how to select inputs, record checks and explain stale results. Type `$donefinch` in Codex to request it explicitly, or ask in plain language. Try this in a project that has tests. Replace “login” with a feature in your project.
 
 > Run the login test through Donefinch. Track it as login, watch the source and test files, and tell me what passed. Don't change the code.
 
@@ -86,7 +74,7 @@ Expect **PASSED**. Edit `sample.txt`, save it and run `donefinch resume` again. 
 | `donefinch init` | Initialize this directory. Repeat safely without clearing work. |
 | `donefinch init --auto` | Initialize and configure both agents for session startup. |
 | `donefinch auto status` | Show which project hooks are configured. Client approval is separate. |
-| `donefinch auto on` / `donefinch auto off` | Add or remove Donefinch's hook in both clients. |
+| `donefinch auto on` / `donefinch auto off` | Add or remove Donefinch hooks and matching skills. |
 | `donefinch set ID "Title" --watch PATH` | Add a requirement. Repeat the flag for more files or small directories. Omit all watches to plan untested work. |
 | `donefinch check ID "--" PROGRAM ARGS` | Run an authorized executable and save the result for that ID. Keep the quotes in PowerShell. |
 | `donefinch resume` | Read the last results and compare the declared inputs. |
@@ -110,7 +98,7 @@ A passing command can skip tests. Donefinch cannot see undeclared dependencies, 
 
 Donefinch uses Node built-ins and stores local state in `.donefinch/` with its own Git ignore file. State includes task titles, relative paths, file digests, runtime details and results. It omits command arguments, terminal output, environment variables and chat history. Avoid sensitive titles and filenames. Your agent can send the report to its provider.
 
-Auto mode edits `.claude/settings.local.json` and `.codex/hooks.json` in the current root. Review Git status before sharing project configuration. No account or background service is required by Donefinch. Separate checkouts have separate state.
+Auto mode edits `.claude/settings.local.json` and `.codex/hooks.json` in the current root. It copies the skill to `.agents/skills/donefinch/` and `.claude/skills/donefinch/`. Review Git status before sharing project configuration. No account or background service is required by Donefinch. Separate checkouts have separate state.
 
 ## Turn it off
 

@@ -59,3 +59,26 @@ test('hook uses bounded SessionStart context', () => {
   assert.match(out.additionalContext,/truncated/);
   assert.ok(out.additionalContext.length < 5000);
 });
+
+test('auto installs matching project skills and keeps local customizations', async t => {
+  const root = await project(t);
+  const codex = join(root, '.agents/skills/donefinch/SKILL.md');
+  const claude = join(root, '.claude/skills/donefinch/SKILL.md');
+  await auto(root, 'on');
+  const skill = await readFile(codex, 'utf8');
+  assert.match(skill, /name: donefinch/);
+  assert.equal(await readFile(claude, 'utf8'), skill);
+  await writeFile(codex, 'custom');
+  assert.match(await auto(root, 'on'), /custom/);
+  await auto(root, 'off');
+  assert.equal(await readFile(codex, 'utf8'), 'custom');
+  await assert.rejects(readFile(claude), {code: 'ENOENT'});
+});
+
+test('rejects links in intermediate skill folders before editing hooks', async t => {
+  const root = await project(t);
+  await mkdir(join(root,'.agents'));
+  await symlink(root, join(root,'.agents/skills'), process.platform === 'win32' ? 'junction' : 'dir');
+  await assert.rejects(auto(root, 'on'));
+  await assert.rejects(readFile(join(root,'.codex/hooks.json')), {code:'ENOENT'});
+});
