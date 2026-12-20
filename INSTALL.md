@@ -1,6 +1,6 @@
 # Install Donefinch for the user
 
-Use this guide when the user asks you to install Donefinch and enable automatic session reports. Complete the steps you can run yourself. The user handles sign-in, project trust and hook approval. Follow their permission settings and project instructions.
+Use this guide when the user asks you to install Donefinch and enable automatic session reports. Complete the steps you can run yourself. The user handles project trust and hook approval. Follow their permission settings and project instructions.
 
 ## 1. Identify the target
 
@@ -23,15 +23,15 @@ Use Node.js 22.13 or newer. If Donefinch already works and its help mentions age
 
 ## 3. Install or update once
 
-For a fresh install, check `git --version`. Install with the user's npm configuration. This command requires Git access to the private repository.
+Install directly from GitHub using the user's npm configuration.
 
 ```sh
-npm install -g "git+https://github.com/UnknownEpsilon001/donefinch.git"
+npm install -g https://codeload.github.com/UnknownEpsilon001/donefinch/tar.gz/refs/heads/main
 ```
 
 Run `donefinch --version` and `donefinch --help` again. Confirm the executable is on PATH in the environment where the agent starts. Do not use the public npm name, switch to an unrelated fork, change machine policies or print credentials.
 
-- **GitHub access failed.** Check `git ls-remote https://github.com/UnknownEpsilon001/donefinch.git HEAD`. Ask the user to sign in through their Git credential manager if necessary. Access to the guide through a connector does not guarantee Git access.
+- **Download failed.** Check connectivity to codeload.github.com or use the offline archive instructions in the setup guide.
 - **Missing prerequisites or permission errors.** Identify the specific missing tool or permission. Use the [installation help](docs/setup.md#installation-help) for user-owned prefixes. Do not use administrator privileges or change persistent PATH settings without permission.
 
 ## 4. Enable this project
@@ -59,7 +59,7 @@ donefinch resume --hook
 
 Confirm both SessionStart entries and both skills show `on`. Check that the last command returns JSON with `hookSpecificOutput.hookEventName` equal to `SessionStart` and a nonempty `additionalContext`. An empty task list is fine. Do not add sample tasks, rerun project tests or paste private report contents into chat.
 
-Tell the user the installed version, target folder, configuration status and any blockers. Distinguish a valid local hook response from delivery in a fresh session. Give them this final step:
+Tell the user the installed version, target folder, configuration status and any blockers. Distinguish a valid local hook response from delivery in a fresh session. Share this final step.
 
 > Open your client in this folder. Review project trust and the SessionStart command `donefinch resume --hook` in `/hooks`. If you trust it, approve it and start a fresh session. Ask “Without running tools, what did Donefinch report at startup?”
 

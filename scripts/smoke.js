@@ -15,8 +15,9 @@ const npm = (...args) => execFileSync(process.execPath, [process.env.npm_execpat
 try {
   const [pkg] = JSON.parse(npm('pack', '--json', '--pack-destination', tmp));
   assert.ok(pkg.files.some(file => file.path === 'INSTALL.md'));
+  assert.ok(pkg.files.some(file => file.path === 'LICENSE'));
   for (const file of pkg.files) {
-    assert.match(file.path, /^(?:bin\/donefinch\.js|src\/[a-z]+\.js|README\.md|INSTALL\.md|docs\/setup\.md|skills\/donefinch\/SKILL\.md|package\.json)$/);
+    assert.match(file.path, /^(?:bin\/donefinch\.js|src\/[a-z]+\.js|LICENSE|README\.md|INSTALL\.md|docs\/setup\.md|skills\/donefinch\/SKILL\.md|package\.json)$/);
   }
   const archive = resolve(tmp, pkg.filename);
   npm('install', '-g', '--prefix', prefix, archive, '--offline');

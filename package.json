@@ -11,5 +11,5 @@
     "test": "node --test",
     "smoke": "node scripts/smoke.js"
   },
-  "license": "UNLICENSED"
+  "license": "MIT"
 }

@@ -1,76 +1,65 @@
 # Donefinch
 
-**See what still needs testing when you open a new Codex session.** Donefinch remembers which files each check covered. If a payment fixture changes overnight, you'll know to rerun the payment test while leaving the login result alone.
+[![CLI tests](https://github.com/UnknownEpsilon001/donefinch/actions/workflows/test.yml/badge.svg)](https://github.com/UnknownEpsilon001/donefinch/actions/workflows/test.yml)
+
+**Which tests need another run?** Donefinch is a local command-line tool that remembers test results and flags them when files change. Read the report in your terminal or let Codex and Claude Code load it when a new session starts.
+
+Yesterday, your payment and login tests both passed. Today, someone edited the card data. Here's the shortened report your next session sees.
+
+```text
+STALE     pay  Reject expired cards
+          Changed: fixtures/cards.json
+UNTESTED  ui  Inspect checkout on a phone
+PASSED    login  Reject expired tokens
+```
+
+Rerun the payment test and check the mobile layout. The files you tracked for login still match the passing run.
+
+**What gets remembered?** You or your agent choose the files for each task and run its check through Donefinch. Auto mode loads those results in the same project folder. It doesn't save conversations, capture other terminal commands or rerun tests on its own.
+
+[Install with your AI agent](#install-with-your-ai-agent) · [Install manually](#install-manually) · [Try the demo](#terminal-only-demo) · [Troubleshooting](docs/setup.md)
 
 ## Install with your AI agent
 
-Open **the project you want to track** in Codex, Claude Code or another coding agent with terminal access. Copy this whole prompt into the chat.
+Open the project you want to track in Codex or Claude Code and paste this prompt.
 
 ```text
-Install Donefinch for me in the current project. Read and follow
-https://github.com/UnknownEpsilon001/donefinch/blob/main/INSTALL.md
-If the page is private, use authenticated GitHub access or run
-gh api repos/UnknownEpsilon001/donefinch/contents/INSTALL.md -H "Accept: application/vnd.github.raw+json"
-Install the CLI if needed, enable auto mode and the bundled skill, and verify both.
-Preserve my existing work. Leave login and hook approval to me.
+Install Donefinch in this project. Read and follow
+https://raw.githubusercontent.com/UnknownEpsilon001/donefinch/main/INSTALL.md
+Enable auto mode and the bundled skill, then verify the setup.
+Preserve my work and leave project trust and hook approval to me.
 ```
 
-Your agent needs access to this private repository. After setup, review the project's **SessionStart** command `donefinch resume --hook` in `/hooks` and open a fresh session. [Check that it worked](docs/setup.md#verify-auto-mode).
+Review the [agent install guide](INSTALL.md) to see what changes. Once setup finishes, [review the hook and try a task](#use-it-with-codex-or-claude-code).
 
-Prefer the terminal? [Install with one command](#1-install-once). Already set up? [Try a task](#3-ask-codex-to-track-a-task).
+## Install manually
 
-## What the next session sees
-
-```text
-STALE     pay     Reject expired cards
-                  Changed: fixtures/cards.json
-UNTESTED  ui      Inspect checkout on a phone
-PASSED    login   Reject expired tokens
-```
-
-*Example report, shortened.* Use Donefinch with Codex alone, Claude Code, or just a terminal. Donefinch needs no account, API key or subscription.
-
-## 1. Install once
-
-Already installed with the bundled skill? [Skip to setup](#2-enable-auto-mode). If you used the earlier ZIP preview, run the install command once to get the skill.
-
-With [Node.js](https://nodejs.org/en/download) 22.13+, npm and [Git](https://git-scm.com/downloads) installed, run this from any folder on Windows, macOS or Linux.
+You'll need [Node.js](https://nodejs.org/en/download) 22.13+ and npm on Windows, macOS or Linux. Install once from GitHub.
 
 ```sh
-npm install -g "git+https://github.com/UnknownEpsilon001/donefinch.git"
+npm install -g https://codeload.github.com/UnknownEpsilon001/donefinch/tar.gz/refs/heads/main
 ```
 
-Git needs access to this private repository. Sign in to GitHub if prompted. In Windows PowerShell, use `npm.cmd` if scripts are blocked. Run `donefinch --version` to check the install. Expect `0.0.1`.
-
-[Private repo access, offline installation and PATH help](docs/setup.md#installation-help)
-
-## 2. Enable auto mode
-
-Open a terminal **in the project you want to work on**. Run this once per project.
+For automatic reports, run this once in the root of each project you want to track.
 
 ```sh
 donefinch init --auto
 ```
 
-In PowerShell, use `donefinch.cmd` in place of `donefinch` if scripts are blocked. Auto mode adds a startup command and the Donefinch skill for both clients in this project. Only the client you use needs to be installed.
+PowerShell blocking scripts? Use `npm.cmd` and `donefinch.cmd`. For terminal use without hooks, [skip straight to the demo](#terminal-only-demo) after installing.
 
-1. Start `codex` in that same folder. Review the project trust prompt.
-2. Inside Codex, type `/hooks`. Review the **SessionStart** entry for `donefinch resume --hook`. Approve it only if you trust this project.
-3. Start a **fresh Codex session** in the same folder. From now on, supported sessions can load the report without you typing `donefinch resume`.
+## Use it with Codex or Claude Code
 
-[Claude Code setup and hook troubleshooting](docs/setup.md#agent-setup) · [Use the terminal without hooks](#terminal-only-demo)
+1. Open your client in the project root. In `/hooks`, review the **SessionStart** command `donefinch resume --hook`. Approve it only if you trust the project and command.
+2. Start a fresh session in the same folder. Ask your agent to track a real test. Replace “login” with a feature in your project.
 
-## 3. Ask Codex to track a task
+   > Run the login test through Donefinch as task login. Watch the source, test files and fixtures it uses. Tell me what passed. Leave the code unchanged.
 
-The bundled [Donefinch skill](skills/donefinch/SKILL.md) teaches the agent how to select inputs, record checks and explain stale results. Type `$donefinch` in Codex to request it explicitly, or ask in plain language. Try this in a project that has tests. Replace “login” with a feature in your project.
+3. After editing a watched file, open another session and ask this.
 
-> Run the login test through Donefinch. Track it as login, watch the source and test files, and tell me what passed. Don't change the code.
+   > What needs rechecking? Use the Donefinch startup report without running commands.
 
-In your next Codex session, try this question.
-
-> What needs rechecking? Use the Donefinch startup report without running any commands.
-
-Auto mode **loads** recorded results. Your agent needs permission to run checks. Donefinch only records commands wrapped with `donefinch check`. You can [verify auto mode with a sample task](docs/setup.md#verify-auto-mode) even in an empty project.
+The [bundled skill](skills/donefinch/SKILL.md) guides the agent through recording a check. You can request it explicitly with `$donefinch` in Codex or `/donefinch` in Claude Code. [Verify auto mode in an empty folder](docs/setup.md#verify-auto-mode).
 
 ## Terminal-only demo
 
@@ -99,7 +88,7 @@ Expect **PASSED**. Edit `sample.txt`, save it and run `donefinch resume` again. 
 | `donefinch resume` | Read the last results and compare the declared inputs. |
 | `donefinch --help` | Show syntax and examples. |
 
-Use a separate ID for each check. Changing a title or watch list resets its result. Include shared configuration, fixtures and lockfiles when they matter.
+Each ID keeps only its latest result. Use a separate ID for each check. Changing a title or watch list resets its result. Include shared configuration, fixtures and lockfiles when they matter.
 
 ## How to read the report
 
@@ -107,7 +96,7 @@ Use a separate ID for each check. Changing a title or watch list resets its resu
 | --- | --- |
 | **PASSED** | The command exited zero and the recorded inputs still match. |
 | **FAILED** | The command failed and its recorded inputs still match. |
-| **STALE** | A file changed, appeared or disappeared, or the project path, OS, architecture or Node version changed. |
+| **STALE** | A watched file changed, appeared or disappeared, or the project path, OS, architecture or Node version changed. |
 | **UNKNOWN** | Donefinch couldn't verify a result, for example after interruption or an unreadable input. |
 | **UNTESTED** | This definition has no recorded check. |
 
@@ -126,3 +115,7 @@ Run `donefinch auto off` in each enabled project. Your recorded checks stay in p
 ## Development
 
 Run `npm test` for automated tests and `npm run smoke` for an isolated package install, command check and removal. The [test workflow](.github/workflows/test.yml) covers Windows, macOS and Ubuntu with Node 22, 24 and 26.
+
+## License
+
+[MIT](LICENSE) © 2026 UnknownEpsilon001

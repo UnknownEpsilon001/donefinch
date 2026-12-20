@@ -6,22 +6,20 @@ Want your coding agent to handle setup? [Copy the installation prompt](../README
 
 ## Installation help
 
-Install or update from any folder with Git access to the private repository.
+Install or update from GitHub with Node.js 22.13+ and npm. Run this from any folder.
 
 ```sh
-npm install -g "git+https://github.com/UnknownEpsilon001/donefinch.git"
+npm install -g https://codeload.github.com/UnknownEpsilon001/donefinch/tar.gz/refs/heads/main
 ```
 
-If authentication fails, check `git ls-remote https://github.com/UnknownEpsilon001/donefinch.git HEAD`. Sign in with an authorized account using your Git credential manager. If you use GitHub CLI, `gh auth login` and `gh auth setup-git` can configure Git access. Keep tokens out of command lines.
-
-If Git is unavailable, [download the ZIP](https://github.com/UnknownEpsilon001/donefinch/archive/refs/heads/main.zip), extract it, open the folder containing package.json and run `npm pack` to create the archive below.
+Run `donefinch --version` to confirm installation. For an offline install, [download the ZIP](https://github.com/UnknownEpsilon001/donefinch/archive/refs/heads/main.zip), extract it, open the folder containing package.json and run `npm pack` to create the archive below.
 
 If you already have `donefinch-0.0.1.tgz`, open a terminal in its folder and run `npm install -g ./donefinch-0.0.1.tgz`. You can skip downloading the source and running `npm pack`. For an offline machine with Node and npm already installed, add `--offline` to the install command.
 
 | Problem | First thing to try |
 | --- | --- |
 | npm cannot find package.json | Extract the ZIP. Open the inner folder containing package.json and README.md before running npm pack. |
-| GitHub shows 404 | Sign in with an account that can read the private repository. There is no public npm release. |
+| Download fails | Check access to codeload.github.com or transfer a packed archive from another machine. There is no public npm release. |
 | PowerShell says scripts are disabled | Use `npm.cmd` and `donefinch.cmd`. Keep the current execution policy. |
 | A check reports a missing program | Keep the quotes in `donefinch check sample "--" node --version`. PowerShell can consume an unquoted separator. |
 | Command not found | Reopen the terminal and agent. Check `npm prefix -g`. Add that folder on Windows or its `bin` subfolder on macOS and Linux to your user PATH. |
@@ -50,7 +48,7 @@ donefinch --version
 
 ## Agent setup
 
-In the project to track, run `donefinch init --auto`. In the client you use review the project and the hook before trusting either. Open a fresh session from that root. A session in another checkout or a nested folder does not inherit the report.
+In the project to track, run `donefinch init --auto`. In your client, review the project and the hook before trusting either. Open a fresh session from that root. A session in another checkout or a nested folder does not inherit the report.
 
 | Client | File updated by auto mode | Setup |
 | --- | --- | --- |
@@ -86,7 +84,7 @@ Expect **welcome** and **UNTESTED**. This works with Codex alone. To test a hand
 
 ## Missing report
 
-1. Run `donefinch auto status` in the initialized root. This checks the two files, not whether the client accepted them.
+1. Run `donefinch auto status` in the initialized root. This checks the hook and skill files. Client approval is separate.
 2. Run `donefinch resume --hook` in that terminal. Expect a JSON object containing `hookSpecificOutput.additionalContext`. If the executable is missing, fix PATH and restart the app. A GUI app may inherit a different PATH.
 3. Review client policy, hook support, trust and the current directory. Managed or noninteractive sessions may disable hooks. Never bypass approval to load a report.
 4. If necessary, run `donefinch resume` and paste its text. To use an agent without hooks, give it this instruction.
