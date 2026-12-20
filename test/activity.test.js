@@ -51,6 +51,42 @@ test('clear forgets paths and excludes old callbacks after a new task', async t 
   assert.doesNotMatch(await contents(),/private-file/);
 });
 
+test('clear keeps a newly started call while suppressing a late completion of old work', async t => {
+  const {root,emit} = await fixture(t);
+  await emit({call:'old',paths:['old.js']});
+  const watermark = await activityWatermark(root);
+  await emit({call:'new',paths:['new.js']});
+  await emit({call:'old',phase:'after',outcome:'finished',paths:['old.js']});
+  await checkpointActivity(root,1,{clear:true,watermark});
+  assert.deepEqual((await readActivity(root)).calls.map(c=>c.paths),[['new.js']]);
+});
+
+test('conflicting callbacks stay bounded without converting an unknown into success', async t => {
+  const {root,dir,emit} = await fixture(t);
+  await emit({});
+  for (let i=0;i<76;i++) await emit({phase:'after',outcome:'failed',exitCode:i+1});
+  const {calls,warnings} = await readActivity(root);
+  assert.ok(warnings.length);
+  assert.ok(calls.every(c=>c.outcome==='unknown'));
+  assert.ok((await readdir(dir)).length<=73);
+});
+
+test('overflow bursts do not permanently disable capture', async t => {
+  const {root,dir,emit} = await fixture(t);
+  await emit({call:'seed'});
+  const [file] = await readdir(dir);
+  const original = JSON.parse(await readFile(join(dir,file),'utf8'));
+  for (let i=1;i<=72;i++) {
+    const id = String(i).padStart(32,'0');
+    await writeFile(join(dir,id+file.slice(32)),JSON.stringify({...original,id}));
+  }
+  await emit({call:'fresh',paths:['latest.js']});
+  const {calls,warnings} = await readActivity(root);
+  assert.ok(warnings.length);
+  assert.ok(calls.some(call=>call.paths.includes('latest.js')));
+  assert.equal(calls.length,32);
+});
+
 test('only acknowledged results retire at checkpoint', async t => {
   const {root,emit} = await fixture(t);
   await emit({});

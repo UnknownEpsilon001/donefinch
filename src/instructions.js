@@ -36,7 +36,9 @@ export async function instructionPlan(path, label, action, user = false) {
   const file = await stat(path);
   const skip = reason => ({change:false, message: label + ': ' + reason + ' preserved'});
   if (file && (!file.isFile() || file.nlink !== 1)) return skip('linked or special file');
-  if (file?.size > 1024 * 1024) return skip('oversized file');
+  const limit = 1024 * 1024;
+  // Earlier versions could append a managed block to a file already at the limit.
+  if (file?.size > limit + (action === 'off' ? 4096 : 0)) return skip('oversized file');
   let before = null;
   if (file) {
     const bytes = await readFile(path);
@@ -53,8 +55,9 @@ export async function instructionPlan(path, label, action, user = false) {
   const markers = text.match(/<!-- donefinch:(?:begin|end)/g)?.length ?? 0;
   if (markers && (!match || markers !== 2)) return skip('custom block');
   let after = before;
-  if (action === 'on' && match?.includes(previousProject)) after = text.replace(previousProject,project);
+  if (action === 'on' && match?.includes(previousProject)) after = text.replace(match,match.replace(previousProject,project));
   if (action === 'on' && !match) after = text + block(body,file ? 'append' : 'new',nl);
+  if (action === 'on' && Buffer.byteLength(after) > limit) return skip('oversized file');
   if (action === 'off' && match) {
     after = text.replace(match,'');
     if (!after && match.startsWith('<!--')) after = null;

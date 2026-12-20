@@ -1,7 +1,7 @@
 import { readActivity } from './activity.js';
 import { lstat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { read, withWriter } from './store.js';
@@ -68,7 +68,10 @@ async function inspect(root, [name, folder, filename], action) {
   const parent = await stat(dir);
   if (parent && !parent.isDirectory()) throw new Error('Expected a real directory at ' + folder);
   const file = await stat(path);
-  if (file && (!file.isFile() || file.size > 1024 * 1024)) throw new Error('Unsafe or oversized ' + folder + '/' + filename);
+  const limit = 1024 * 1024;
+  // Allow removal of hooks added by versions without an output-size check.
+  const readLimit = limit + (action === 'off' ? 4096 : 0);
+  if (file && (!file.isFile() || file.size > readLimit)) throw new Error('Unsafe or oversized ' + folder + '/' + filename);
   const before = file ? await readFile(path, 'utf8') : null;
   let config;
   try {
@@ -93,6 +96,11 @@ async function inspect(root, [name, folder, filename], action) {
     const exists = groups.some(matches);
     const enabled = action === 'status' ? exists : action === 'on';
     states.push(enabled);
+    if (action === 'on' && exists && groups.filter(matches).length > 1) {
+      const first = groups.findIndex(matches);
+      config.hooks[event] = groups.filter((group,index) => index === first || !matches(group));
+      change = true;
+    }
     if (enabled === exists) continue;
     change = true;
     if (enabled) config.hooks[event] = [...groups,target];
@@ -104,9 +112,13 @@ async function inspect(root, [name, folder, filename], action) {
   if (!Object.keys(config.hooks).length) delete config.hooks;
   const events = states.slice(1);
   const capture = events.every(Boolean) ? 'on' : events.some(Boolean) ? 'partial' : 'off';
+  const after = JSON.stringify(config,null,2) + '\n';
+  if (change && Buffer.byteLength(after) > limit) {
+    throw new Error('Oversized settings after update in ' + folder + '/' + filename);
+  }
   return {name,dir,path,before,mode:file ? file.mode & 0o777 : 0o600,change,enabled:states.some(Boolean),
     message:name + ' SessionStart: ' + (states[0] ? 'on' : 'off') + ', capture: ' + capture,
-    after:JSON.stringify(config,null,2) + '\n'};
+    after};
 }
 
 async function pluginPlans(root, action) {
@@ -117,23 +129,38 @@ async function pluginPlans(root, action) {
   }
   const dir = parents[1];
   const source = await readFile(new URL('./opencode.js',import.meta.url),'utf8');
-  const content = source.replace('"__DONEFINCH_CLI__"',()=>JSON.stringify(fileURLToPath(new URL('../bin/donefinch.js',import.meta.url))))
-    .replace('"__DONEFINCH_NODE__"',()=>JSON.stringify(process.execPath));
+  function template(node,cli) {
+    return source.replace('"__DONEFINCH_CLI__"',()=>JSON.stringify(cli))
+      .replace('"__DONEFINCH_NODE__"',()=>JSON.stringify(node));
+  }
+  const content = template(process.execPath,fileURLToPath(new URL('../bin/donefinch.js',import.meta.url)));
+  function managedPlugin(text) {
+    try {
+      const node = JSON.parse(/^const node = (.+);$/m.exec(text)?.[1]);
+      const cli = JSON.parse(/^const cli = (.+);$/m.exec(text)?.[1]);
+      return isAbsolute(node) && isAbsolute(cli) &&
+        text.replaceAll('\r\n','\n') === template(node,cli).replaceAll('\r\n','\n');
+    } catch { return false; }
+  }
   async function plan(file, target, label) {
     const path = join(dir,file);
     const info = await stat(path);
     if (info && (!info.isFile() || info.nlink !== 1 || info.size > 1024*1024)) throw new Error('Unsafe OpenCode ' + file);
     const before = info ? await readFile(path,'utf8') : null;
-    const custom = before !== null && before !== target;
+    const changed = before !== null && before !== target;
+    const custom = changed && !(file === 'donefinch.js' && managedPlugin(before));
     const after = custom || action === 'status' ? before : action === 'on' ? target : null;
     return {path,dir,parents,before,after,mode:info ? info.mode & 0o777 : 0o600,change:before !== after,
-      message:label + ': ' + (custom ? 'custom file preserved' : after === null ? 'off' : 'on')};
+      custom, message:label + ': ' + (custom ? 'custom file preserved' : after === null ? 'off' :
+        changed && action === 'status' ? 'upgrade available (run donefinch auto on)' : 'on')};
   }
   const plugin = await plan('donefinch.js',content,'OpenCode plugin');
-  if (plugin.before !== null && plugin.before !== content) return [plugin];
+  if (plugin.custom) return [plugin];
   const ignore = await plan('.gitignore','# Donefinch local executable paths\n/donefinch.js\n','OpenCode plugin ignore');
-  if (ignore.before !== null && ignore.message.includes('custom') && action === 'on' &&
-    !ignore.before.split(/\r?\n/).some(line=>['donefinch.js','/donefinch.js','*','*.js'].includes(line))) {
+  // A later negation can expose the plugin even after a wildcard ignore.
+  const rules = (ignore.before ?? '').split(/\r?\n/).filter(line=>line.startsWith('!') ||
+    ['donefinch.js','/donefinch.js','*','*.js'].includes(line));
+  if (ignore.before !== null && action === 'on' && (!rules.length || rules.at(-1).startsWith('!'))) {
     return [{change:false,message:'OpenCode plugin skipped: add /donefinch.js to .opencode/plugins/.gitignore'}];
   }
   return action === 'off' ? [plugin,ignore] : [ignore,plugin];

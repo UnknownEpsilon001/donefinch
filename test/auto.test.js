@@ -8,6 +8,72 @@ import { auto, hookOutput } from '../src/auto.js';
 import { parse } from '../src/args.js';
 import { readActivity, recordActivity } from '../src/activity.js';
 
+test('setup repairs duplicate managed hooks without touching custom entries', async t => {
+  const root = await project(t);
+  await auto(root,'on');
+  const path = join(root,'.codex/hooks.json');
+  const config = JSON.parse(await readFile(path,'utf8'));
+  const custom = {hooks:[{type:'command',command:'echo user'}]};
+  for (const groups of Object.values(config.hooks)) groups.push(custom,groups[0]);
+  await writeFile(path,JSON.stringify(config));
+  await auto(root,'on');
+  for (const groups of Object.values(JSON.parse(await readFile(path,'utf8')).hooks)) {
+    assert.equal(groups.length,2);
+    assert.deepEqual(groups[1],custom);
+  }
+});
+
+test('relocated plugin paths can be refreshed and removed without touching customized code', async t => {
+  const root = await project(t);
+  await auto(root,'on');
+  const path = join(root,'.opencode/plugins/donefinch.js');
+  const current = await readFile(path,'utf8');
+  const old = current.replace(JSON.stringify(process.execPath),JSON.stringify(join(root,'old','node')));
+  assert.notEqual(old,current);
+  await writeFile(path,old);
+  assert.match(await auto(root,'status'),/OpenCode plugin: upgrade available/);
+  await auto(root,'on');
+  assert.equal(await readFile(path,'utf8'),current);
+  await writeFile(path,old+'\n// user code');
+  await auto(root,'off');
+  assert.equal(await readFile(path,'utf8'),old+'\n// user code');
+  await writeFile(path,old);
+  await auto(root,'off');
+  await assert.rejects(readFile(path),{code:'ENOENT'});
+});
+
+test('older oversized settings allow removal of managed hooks only', async t => {
+  const root = await project(t);
+  const path = join(root,'.codex/hooks.json');
+  await auto(root,'on');
+  const config = JSON.parse(await readFile(path,'utf8'));
+  config.notes = 'a'.repeat(1024*1024-32);
+  await writeFile(path,JSON.stringify(config,null,2));
+  await auto(root,'off');
+  const restored = JSON.parse(await readFile(path,'utf8'));
+  assert.equal(restored.hooks,undefined);
+  assert.ok(restored.notes === config.notes);
+});
+
+test('near-limit settings never grow beyond the removable size', async t => {
+  const root = await project(t);
+  const file = join(root,'.codex/hooks.json');
+  await mkdir(join(root,'.codex'));
+  const original = JSON.stringify({notes:'a'.repeat(1024*1024-32)});
+  await writeFile(file,original);
+  await assert.rejects(auto(root,'on'),/oversized/i);
+  assert.equal(await readFile(file,'utf8'),original);
+});
+
+test('a negated ignore rule cannot expose the machine-specific plugin', async t => {
+  const root = await project(t);
+  const dir = join(root,'.opencode/plugins');
+  await mkdir(dir,{recursive:true});
+  await writeFile(join(dir,'.gitignore'),'*.js\n!donefinch.js\n');
+  assert.match(await auto(root,'on'),/plugin skipped/);
+  await assert.rejects(readFile(join(dir,'donefinch.js')),{code:'ENOENT'});
+});
+
 test('status reports latest observation even with an older unfinished command', async t => {
   const root = await project(t);
   const event = {client:'codex',session:'trial',kind:'command',phase:'before'};
