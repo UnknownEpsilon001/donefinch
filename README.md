@@ -27,7 +27,9 @@
 
 You'll need [Node.js 22.13+](https://nodejs.org/en/download) and npm on Windows, macOS or Linux.
 
-Choose one install method. If your agent only needs shell commands, [use the CLI](#use-any-coding-agent).
+**With auto mode, `continue` works out of the box in Claude Code, Codex and OpenCode.** The install prompt below and `donefinch init --auto` both add the instructions for you. Once your client loads them, open a new session in the same folder and type `continue`.
+
+For other coding agents, [use the CLI](#use-any-coding-agent).
 
 ### Install with your AI agent
 
@@ -82,8 +84,12 @@ npm install -g https://codeload.github.com/UnknownEpsilon001/donefinch/tar.gz/re
 donefinch init
 ```
 
+If you used auto mode, skip this step. Plain `donefinch init` sets up local storage only. You can always ask your agent to run `donefinch resume --brief` directly.
+
 <details>
-<summary><strong>Copy these instructions into your agent to enable <code>continue</code></strong></summary>
+<summary><strong>Optional instructions for other coding agents</strong></summary>
+
+To use `continue` as a shortcut, copy this into your agent's project instructions.
 
 ```text
 Save the goal when you start and update the handoff at each milestone.
