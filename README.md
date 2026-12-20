@@ -14,7 +14,7 @@
 <p align="center">
   <a href="#use-any-coding-agent">Any coding agent</a> ·
   <a href="#install-with-your-ai-agent">Built-in setup</a> ·
-  <a href="#install-manually">Manual setup</a> ·
+  <a href="#recover-an-interrupted-task">Cutoff recovery</a> ·
   <a href="#terminal-only-demo">CLI demo</a> ·
   <a href="#command-reference">Commands</a> ·
   <a href="docs/setup.md">Troubleshooting</a>
@@ -23,6 +23,7 @@
 You hit a limit halfway through a checkout fix. Open the same project folder with another agent and ask it to run `donefinch resume --brief`. It can read the last saved goal, see what to do next and check which test results still apply.
 
 ```console
+# See where the last session left off
 $ donefinch resume --brief
 Handoff revision 2 · active · 2026-12-01T09:15:00.000Z
 Goal: Reject expired cards at checkout
@@ -36,12 +37,30 @@ PASSED login
 
 In this example, you edited a fixture after the checkout test passed. Donefinch marks the result `STALE` because you tracked that file with `--watch`. The login check still shows `PASSED`.
 
+## Recover an interrupted task
+
+**New in v0.0.4 · Automatic capture (preview).** If you hit a usage limit before your agent writes a final summary, you can still see recent activity alongside the last saved goal.
+
+| Setup | What the next agent can read |
+| --- | --- |
+| [CLI with any coding agent](#use-any-coding-agent) | The last handoff your agent saved and checks you ran through Donefinch. |
+| [Built-in setup](#install-with-your-ai-agent) with capture enabled | The same handoff and checks, plus recent edits and commands reported by Claude Code, Codex or OpenCode. |
+
+Open the **same project folder** in a fresh session. With project instructions loaded, type `continue`. Otherwise, ask the agent to run `donefinch resume --brief`. Use `donefinch resume` for the full report and all project checks.
+
+If a command shows **outcome unknown**, check the files or running process before retrying. The command may have finished even if the agent never received the result. If the agent never saved the goal, tell the next session what you were working on.
+
+Capture keeps up to 32 recent tool calls. Edits in an external editor and commands in a separate terminal fall outside that history. [See what we tested](docs/setup.md#what-we-tested).
+
 ## Use any coding agent
 
 Install the CLI and initialize the project in the same environment your agent uses. You'll need [Node.js 22.13+](https://nodejs.org/en/download) and npm.
 
 ```sh
+# Install the CLI once
 npm install -g https://codeload.github.com/UnknownEpsilon001/donefinch/tar.gz/refs/heads/main
+
+# Set up local handoffs in this project without hooks
 donefinch init
 ```
 
@@ -52,6 +71,8 @@ Save the goal when you start and update the handoff at each milestone.
 Use donefinch handoff show to get the current revision, then run
 donefinch handoff save --revision N --goal "..." --next "..."
 with that revision and the actual goal and next step.
+Add --new-task when switching to a different goal. Leave it out when
+updating the same task. Carry forward decisions that still matter.
 
 When I say "continue", run donefinch resume --brief in the project root.
 Check the saved goal against the current files before resuming.
@@ -70,18 +91,23 @@ Enable project auto mode and verify the AGENTS.md fallback and skill.
 Preserve my work and leave project trust and hook approval to me.
 ```
 
-Review the [install guide](INSTALL.md) for the files your agent will change. Once setup finishes, [try a handoff](#try-a-handoff).
+Review the [install guide](INSTALL.md) for the files your agent will change, or [install manually](#install-manually). Once setup finishes, [try a handoff](#try-a-handoff).
 
 ## Install manually
 
 To configure the built-in integrations yourself, run these commands from your project root with [Node.js 22.13+](https://nodejs.org/en/download) and npm on Windows, macOS or Linux. If you installed the CLI above, run just the second command.
 
 ```sh
+# Install or update the CLI
 npm install -g https://codeload.github.com/UnknownEpsilon001/donefinch/tar.gz/refs/heads/main
+
+# Set up agent instructions and capture in this project
 donefinch init --auto
 ```
 
-The first command installs the CLI for your user account. The second sets up this project. It adds instructions to `AGENTS.md`, copies the [skill](skills/donefinch/SKILL.md) and sets up [automatic capture](docs/setup.md#automatic-capture-preview) for supported tools. Upgrading? Repeat both commands.
+The first command installs the CLI for your user account. The second adds instructions to `AGENTS.md`, copies the [skill](skills/donefinch/SKILL.md) and sets up [automatic capture](docs/setup.md#automatic-capture-preview) for supported tools.
+
+**Upgrading from v0.0.3?** Repeat the install command once, then run `donefinch init --auto` in each project where you want capture. Review the hooks or plugin and restart the client. After your agent uses a tool, run `donefinch auto status` to check for a recent event. [Upgrade guide](docs/setup.md#upgrade)
 
 - **All projects** · Use [`donefinch global on`](docs/setup.md#global-mode) for instructions across projects. Run `donefinch init --auto` in each folder where you want tool capture.
 - **Terminal only** · Run the first command, then [try the demo](#terminal-only-demo).
@@ -102,18 +128,24 @@ In Codex or Claude Code, open `/hooks` and review `donefinch resume --hook` and 
 
 Your agent should check the current files and run the pending test if it has permission. To request the skill by name, use `$donefinch` in Codex or `/donefinch` in Claude Code.
 
-> [!NOTE]
-> **Cutoff recovery is a preview.** Each folder has one current goal. If the agent never saved it, expect a question. An interrupted command can have side effects even when its result is unknown. [Check your setup](docs/setup.md#verify-auto-mode)
+Each folder holds one current goal. If the new session misses it, [check your setup](docs/setup.md#verify-auto-mode).
 
 ## Terminal-only demo
 
-No agent or existing test suite required. Open an **empty practice folder** and paste these commands. The first line creates a sample file.
+Open an **empty practice folder** and paste these commands. You can try this without an agent or a test suite.
 
 ```sh
+# Create a sample file without overwriting an existing one
 node -e "require('node:fs').writeFileSync('sample.txt', 'ok', {flag:'wx'})"
+
+# Track changes to sample.txt for this check
 donefinch init
 donefinch set sample "Check sample text" --watch sample.txt
+
+# Check that the file contains exactly "ok"
 donefinch check sample "--" node -e "require('node:assert/strict').equal(require('node:fs').readFileSync('sample.txt','utf8'),'ok')"
+
+# Review the saved result without rerunning the check
 donefinch resume
 ```
 
@@ -145,12 +177,12 @@ A passing command can skip tests. Donefinch cannot see undeclared dependencies, 
 | `donefinch init --auto` | Add project instructions, skills and tool capture. |
 | `donefinch global on` / `status` / `off` | Manage user-level instructions for all projects. |
 | `donefinch resume --brief` | Inspect the short handoff and check results. |
-| `donefinch auto status` | Show which project hooks are configured. Client approval is separate. |
+| `donefinch auto status` | Inspect project integrations and recent capture activity. Client approval is separate. |
 | `donefinch auto on` / `donefinch auto off` | Add or remove Donefinch hooks, plugin and matching skills. |
 | `donefinch set ID "Title" --watch PATH` | Add a requirement. Repeat the flag for more files or small directories. Omit all watches to plan untested work. |
 | `donefinch check ID "--" PROGRAM ARGS` | Run an authorized executable and save the result for that ID. Keep the quotes in PowerShell. |
 | `donefinch handoff show` | Read the current handoff and revision. |
-| `donefinch handoff save --revision N --goal "Goal" --next "Step"` | Replace the handoff using the revision from `show`. [Examples](docs/setup.md#handoffs) |
+| `donefinch handoff save --revision N --goal "Goal" --next "Step"` | Replace the handoff using the revision from `show`. Add `--new-task` to retire the previous task's activity when switching goals. [Examples](docs/setup.md#handoffs) |
 | `donefinch handoff clear --revision N` | Forget the handoff and keep recorded checks. |
 | `donefinch resume` | Read the current handoff and compare the declared inputs. |
 | `donefinch --help` | Show syntax and examples. |
