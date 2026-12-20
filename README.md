@@ -1,8 +1,8 @@
 <h1 align="center">Donefinch</h1>
 
 <p align="center">
-  <strong>Pick up the same task in Codex, Claude Code or OpenCode.</strong><br>
-  Open the same project folder in a new session and type <code>continue</code>.
+  <strong>Pick up where you left off with any coding agent that can run shell commands.</strong><br>
+  Use the CLI with your agent of choice. Claude Code, Codex and OpenCode also have built-in setup.
 </p>
 
 <p align="center">
@@ -12,14 +12,15 @@
 </p>
 
 <p align="center">
-  <a href="#install-with-your-ai-agent">Install with your agent</a> ·
+  <a href="#use-any-coding-agent">Any coding agent</a> ·
+  <a href="#install-with-your-ai-agent">Built-in setup</a> ·
   <a href="#install-manually">Manual setup</a> ·
   <a href="#terminal-only-demo">CLI demo</a> ·
   <a href="#command-reference">Commands</a> ·
   <a href="docs/setup.md">Troubleshooting</a>
 </p>
 
-Codex hits a limit halfway through a checkout fix. Open OpenCode in the same folder and type **continue**. Donefinch combines the goal your agent saved early with recent file edits and command activity, even if Codex never wrote a final summary. The next agent gets a short report and can check what still needs doing.
+You hit a limit halfway through a checkout fix. Open the same project folder with another agent and ask it to run `donefinch resume --brief`. It can read the last saved goal, see what to do next and check which test results still apply.
 
 ```console
 $ donefinch resume --brief
@@ -35,9 +36,32 @@ PASSED login
 
 In this example, you edited a fixture after the checkout test passed. Donefinch marks the result `STALE` because you tracked that file with `--watch`. The login check still shows `PASSED`.
 
+## Use any coding agent
+
+Install the CLI and initialize the project in the same environment your agent uses. You'll need [Node.js 22.13+](https://nodejs.org/en/download) and npm.
+
+```sh
+npm install -g https://codeload.github.com/UnknownEpsilon001/donefinch/tar.gz/refs/heads/main
+donefinch init
+```
+
+Paste this into your agent's project instructions or include it with your task.
+
+```text
+Save the goal when you start and update the handoff at each milestone.
+Use donefinch handoff show to get the current revision, then run
+donefinch handoff save --revision N --goal "..." --next "..."
+with that revision and the actual goal and next step.
+
+When I say "continue", run donefinch resume --brief in the project root.
+Check the saved goal against the current files before resuming.
+```
+
+This setup relies on your agent running the [handoff commands](docs/setup.md#handoffs). For automatic capture of file edits and command activity, use the built-in integrations below.
+
 ## Install with your AI agent
 
-Open the project you want to track in Codex, Claude Code or OpenCode and paste this prompt.
+For **Claude Code, Codex or OpenCode**, open your project and paste this prompt to enable automatic setup.
 
 ```text
 Install Donefinch in this project. Read and follow
@@ -50,7 +74,7 @@ Review the [install guide](INSTALL.md) for the files your agent will change. Onc
 
 ## Install manually
 
-Use [Node.js 22.13+](https://nodejs.org/en/download) and npm on Windows, macOS or Linux. Run these commands from your project root.
+To configure the built-in integrations yourself, run these commands from your project root with [Node.js 22.13+](https://nodejs.org/en/download) and npm on Windows, macOS or Linux. If you installed the CLI above, run just the second command.
 
 ```sh
 npm install -g https://codeload.github.com/UnknownEpsilon001/donefinch/tar.gz/refs/heads/main
@@ -64,6 +88,8 @@ The first command installs the CLI for your user account. The second sets up thi
 - **PowerShell blocks scripts** · Use `npm.cmd` and `donefinch.cmd`. See [installation help](docs/setup.md#installation-help) for offline setup and permissions.
 
 ## Try a handoff
+
+With the [CLI setup](#use-any-coding-agent), skip to step 1. For built-in integrations, review the capture settings first.
 
 In Codex or Claude Code, open `/hooks` and review `donefinch resume --hook` and the [capture commands](docs/setup.md#agent-setup). In OpenCode, review the local plugin. Only trust code you recognize. Restart the client.
 
