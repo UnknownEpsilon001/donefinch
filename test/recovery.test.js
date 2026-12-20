@@ -20,6 +20,34 @@ async function project(t) {
   return {root,run};
 }
 
+test('first progress save establishes an activity boundary even before the first tool', async t => {
+  const {root,run} = await project(t);
+  run('handoff','save','--goal','Old goal','--next','Edit');
+  const {recordActivity} = await import('../src/activity.js');
+  await recordActivity(root,{client:'codex',session:'a',call:'1',kind:'edit',phase:'before',paths:['old.js']});
+  assert.match(run('resume','--brief'),/old\.js/);
+  const path = join(root,'.donefinch/handoff.json');
+  const record = JSON.parse(await readFile(path,'utf8'));
+  await writeFile(path,JSON.stringify({...record,revision:2,goal:'New goal'}));
+  assert.doesNotMatch(run('resume','--brief'),/old\.js/);
+});
+
+test('interrupted activity cleanup never assigns old paths to a newer goal', async t => {
+  const {root,run} = await project(t);
+  const {recordActivity} = await import('../src/activity.js');
+  run('handoff','save','--new-task','--goal','Old goal','--next','Edit');
+  await recordActivity(root,{client:'codex',session:'a',call:'1',kind:'edit',phase:'before',paths:['old.js']});
+  const path = join(root,'.donefinch/handoff.json');
+  const record = JSON.parse(await readFile(path,'utf8'));
+  // Crash after replacing the summary but before updating the activity boundary.
+  await writeFile(path,JSON.stringify({...record,revision:2,goal:'New goal'}));
+  for (const report of [run('resume'),run('resume','--brief'),run('resume','--hook')]) {
+    assert.match(report,/New goal/);
+    assert.doesNotMatch(report,/old\.js/);
+    assert.match(report,/activity incomplete/i);
+  }
+});
+
 test('stranded lock exposes provisional goal, suppresses prior passes and stays intact', async t => {
   const {root, run} = await project(t);
   await writeFile(join(root,'file'),'input');
@@ -96,6 +124,17 @@ test('a pending operation stays visible across progress saves and retires on an 
   run('handoff','save','--new-task','--revision','2','--goal','Unrelated','--next','Review');
   await recordActivity(root,{...event,phase:'after',outcome:'finished',exitCode:0});
   assert.doesNotMatch(run('resume'),/build command/);
+});
+
+test('an unfinished command from before completion is not reported as new work', async t => {
+  const {root,run} = await project(t);
+  const {recordActivity} = await import('../src/activity.js');
+  run('handoff','save','--goal','Verify receipt','--next','Check output');
+  await recordActivity(root,{client:'codex',session:'s',call:'job',kind:'command',phase:'before'});
+  run('handoff','save','--revision','1','--goal','Verify receipt','--status','complete');
+  const brief = run('resume','--brief');
+  assert.match(brief,/command.*unknown/);
+  assert.doesNotMatch(brief,/Activity after completion/);
 });
 
 test('brief keeps the most recent command and asks about activity after completion', async t => {

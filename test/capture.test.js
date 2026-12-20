@@ -10,6 +10,35 @@ import { readActivity } from '../src/activity.js';
 import { normalizeEvent, capture } from '../src/capture.js';
 
 const root = process.cwd();
+
+test('partial patches, unreadable paths and mixed commands do not silently lose activity', async t => {
+  const folder = await mkdtemp(join(tmpdir(),'df partial '));
+  t.after(()=>rm(folder,{recursive:true,force:true}));
+  await init(folder);
+  const patch = Array.from({length:9},(_,i)=>'*** Update File: .local/qa004/file'+i).join('\n');
+  const edit = normalizeEvent(folder,'codex','before',{...event,tool_name:'apply_patch',tool_input:{patch}});
+  assert.equal(edit.paths.length,8);
+  assert.equal(edit.partial,true);
+  assert.equal(normalizeEvent(folder,'claude','before',{...event,tool_name:'Edit',
+    tool_input:{file_path:'../outside'}}).partial,true);
+  await capture(folder,'codex','before',Readable.from([Buffer.from(JSON.stringify({
+    ...event,tool_name:'apply_patch',tool_input:{patch},
+  }))]));
+  assert.ok((await readActivity(folder)).warnings.length);
+  assert.equal(normalizeEvent(folder,'codex','before',{...event,
+    tool_input:{command:'donefinch resume --brief && npm test'}})?.kind,'command');
+});
+
+test('mixed shell operators inside quoted handoff text do not trigger self-capture', () => {
+  const command = '& donefinch.cmd handoff save --done "A & B; C" --goal "Review" --status complete';
+  assert.equal(normalizeEvent(root,'codex','before',{...event,tool_input:{command}}),null);
+});
+
+test('failed callbacks preserve structured nonzero exit codes', () => {
+  const failed = normalizeEvent(root,'opencode','failure',{...event,tool_response:{exit_code:17}});
+  assert.equal(failed.outcome,'failed');
+  assert.equal(failed.exitCode,17);
+});
 const event = { session_id:'session', tool_use_id:'call', tool_name:'Bash',
   tool_input:{command:'node --test test.js --token CANARY'} };
 

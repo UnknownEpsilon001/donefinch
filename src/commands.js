@@ -63,9 +63,13 @@ async function resume(root, brief) {
       row.task = {...row.task,last:null};
     }
   }
+  if (activity.revision && activity.revision !== saved.revision) {
+    activity.calls = [];
+    activity.warnings = ['Activity incomplete. Checkpoint mismatch. Verify the current task before continuing.'];
+  }
   saved.warnings.unshift(...warnings, ...activity.warnings);
   saved.calls = activity.calls;
-  if (activity.calls.length && saved.handoff?.status === 'complete') {
+  if (saved.handoff?.status === 'complete' && activity.calls.some(call => call.at > saved.handoff.savedAt)) {
     saved.warnings.unshift('Activity after completion. Ask which task to continue.');
   }
   if (brief) {

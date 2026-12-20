@@ -150,8 +150,20 @@ function excessEvents(entries) {
   // Reserve half the window for recent work even if earlier calls never finished.
   const recent = [...groups.values()].sort((a,b)=>b.at-a.at);
   const pending = group => !group.names.some(name=>name.endsWith('.f.json'));
-  return recent.slice(16).sort((a,b)=>Number(pending(b))-Number(pending(a)))
-    .slice(16).flatMap(group=>group.names);
+  const ordered = recent.slice(0,16).concat(
+    recent.slice(16).sort((a,b)=>Number(pending(b))-Number(pending(a))));
+  // Drop a conflicting call as a unit. Keeping just one result can imply success.
+  let retained = 0;
+  let count = 0;
+  const excess = [];
+  for (const group of ordered) {
+    if (count >= 32 || retained + group.names.length > 72) excess.push(...group.names);
+    else {
+      retained += group.names.length;
+      count++;
+    }
+  }
+  return excess;
 }
 
 async function remove(dir,names) {
@@ -185,16 +197,12 @@ export async function recordActivity(root,event) {
     : outcomes.slice(1).includes(event.outcome) ? event.outcome : 'unknown';
   const data = {schema:1,id,client,phase,kind,category,outcome,paths};
   if (phase==='after' && Number.isSafeInteger(event.exitCode)) data.exitCode=event.exitCode;
-  if (input.length!==paths.length) data.partial=true;
+  if (event.partial || input.length!==paths.length) data.partial=true;
   const key = id+'.'+hash(data)+'.';
   if (entries.some(name=>name.startsWith(key))) return;
   const now = new Date();
   const mark = phase==='before' ? 'p' : outcome==='unknown' ? 'u' : 'f';
   const name = key+now.getTime()+'.'+mark+'.json';
-  if (entries.length>=72) {
-    await publish(dir,'gap.json',true);
-    return;
-  }
   await publish(dir,name,{...data,at:now.toISOString()});
   const current = await metadata(dir);
   if (current.retired.includes(id) || current.generation!==boundary.generation) {
@@ -203,7 +211,7 @@ export async function recordActivity(root,event) {
     return;
   }
   if (entries.length>=32) {
-    const excess = excessEvents([...entries,name]);
+    const excess = excessEvents([name,...entries]);
     if (excess.length) {
       if (!(await info(join(dir,'gap.json')))) await publish(dir,'gap.json',true);
       await remove(dir,excess);
@@ -217,11 +225,11 @@ export async function readActivity(root) {
     if (!dir) return {calls:[],warnings:[]};
     const {entries,incomplete} = await scan(dir);
     const events = await readEvents(root,dir,entries);
-    const {retired} = await metadata(dir);
+    const {retired,revision} = await metadata(dir);
     const groups = grouped(events.filter(event=>!retired.includes(event.id)));
     const warn = incomplete || events.length!==entries.length || groups.length>32 ||
       events.some(e=>e.partial) || groups.some(g=>g.conflict);
-    return {calls:groups.slice(0,32).map(g=>g.call),warnings:warn?[gap]:[]};
+    return {revision,calls:groups.slice(0,32).map(g=>g.call),warnings:warn?[gap]:[]};
   } catch { return {calls:[],warnings:[gap]}; }
 }
 
@@ -232,14 +240,16 @@ export async function activityWatermark(root) {
 
 // Called inside the existing handoff writer, independent of capture callbacks.
 export async function checkpointActivity(root,revision,{watermark,clear,complete,newTask}={}) {
-  const dir = await directory(root,!!(clear || newTask));
-  if (!dir) return;
+  const dir = await directory(root,true);
   const old = await metadata(dir);
+  if (old.revision && old.revision !== revision - 1) newTask = true;
   const {entries} = await scan(dir);
   const acknowledged = new Set(watermark ?? entries);
   const events = await readEvents(root,dir,entries);
-  const ids = clear ? entries.map(name=>name.slice(0,32)) : grouped(events)
-    .filter(g=>(!g.pending || newTask || (complete && g.call.outcome==='unknown')) &&
+  // Retire whole calls seen at the boundary, including any late results.
+  // A call begun after the watermark belongs to the next session.
+  const ids = clear || newTask ? [...acknowledged].map(name=>name.slice(0,32)) : grouped(events)
+    .filter(g=>(!g.pending || (complete && g.call.outcome==='unknown')) &&
       g.records.every(e=>acknowledged.has(e.name)))
     .map(g=>g.records[0].id);
   const retired = [...new Set([...old.retired,...ids])].slice(-128);

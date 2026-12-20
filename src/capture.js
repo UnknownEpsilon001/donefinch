@@ -14,19 +14,23 @@ function commandKind(command) {
 
 function edit(root, tool, input, response) {
   const paths = [];
+  let partial = false;
   function add(value) {
-    if (typeof value !== 'string' || paths.length >= 8) return;
+    if (typeof value !== 'string' || paths.length >= 8) {
+      partial = true;
+      return;
+    }
     try {
       paths.push(normalizePath(isAbsolute(value) ? relative(root,value) : value));
-    } catch { /* Omit unsafe paths. */ }
+    } catch { partial = true; }
   }
   let kind = 'edit';
   if (tool === 'apply_patch') {
     const patch = input.patch ?? input.patchText ?? input.command;
-    if (typeof patch !== 'string') return {kind,paths};
+    if (typeof patch !== 'string') return {kind,paths,partial:true};
     const types = new Set();
     for (const [,operation,path] of patch.matchAll(/^\*\*\* (Add File|Update File|Delete File|Move to): ([^\r\n]+)$/gm)) {
-      if (paths.length >= 8) break;
+      if (paths.length >= 8) { partial = true; break; }
       add(path);
       types.add(operation);
     }
@@ -37,7 +41,7 @@ function edit(root, tool, input, response) {
     add(input.file_path ?? input.path ?? input.filePath);
     if (response?.type === 'create') kind = 'create';
   }
-  return {kind,paths};
+  return {kind,paths,partial:partial || !paths.length};
 }
 
 // Only allowlisted metadata crosses the storage boundary. The activity store
@@ -51,7 +55,11 @@ export function normalizeEvent(root,client,phase,data) {
   if (['bash','shell','exec_command'].includes(tool)) {
     const command = input.command ?? input.cmd;
     if (typeof command !== 'string') return gap(client);
-    if (/^\s*(?:&\s*)?donefinch(?:\.cmd|\.ps1)?(?:\s|$)/i.test(command)) return null;
+    const own = /^\s*(?:&\s*)?donefinch(?:\.cmd|\.ps1)?(?=\s|$)/i.exec(command);
+    if (own) {
+      const args = command.slice(own[0].length).trim().replace(/"[^"]*"|'[^']*'/g,'');
+      if (!/[;&|\r\n]/.test(args)) return null;
+    }
     event.kind = 'command';
     event.category = commandKind(command);
   } else if (['edit','write','multiedit','apply_patch'].includes(tool)) {
@@ -60,7 +68,11 @@ export function normalizeEvent(root,client,phase,data) {
 
   if (phase === 'before') return event;
   if (data.is_interrupt || response?.interrupted) event.outcome = 'cancelled';
-  else if (phase === 'failure' || response?.success === false || response?.isError === true) event.outcome = 'failed';
+  else if (phase === 'failure' || response?.success === false || response?.isError === true) {
+    event.outcome = 'failed';
+    const exit = response?.exit_code ?? response?.exitCode;
+    if (event.kind === 'command' && Number.isInteger(exit) && exit !== 0) event.exitCode = exit;
+  }
   else if (event.kind !== 'command') event.outcome = 'finished';
   else {
     const exit = response?.exit_code ?? response?.exitCode;

@@ -23,6 +23,34 @@ function fixture(t) {
   return {run, home, cwd, file:join(cwd,'AGENTS.md')};
 }
 
+test('legacy upgrade only replaces text within the managed block', t => {
+  const {run,file} = fixture(t);
+  run('init','--auto');
+  const current = readFileSync(file,'utf8');
+  const previous = current.replace(/ For new coding work,.*Omit secrets\./,
+    ' Save the goal, constraints, progress and next step early, at milestones and before stopping, even for small pending tasks. Respect write restrictions. Omit secrets.');
+  assert.notEqual(previous,current);
+  const original = previous.split('\n')[1]+'\n';
+  writeFileSync(file,original+previous);
+  run('auto','on');
+  assert.equal(readFileSync(file,'utf8'),original+current);
+  run('auto','off');
+  assert.equal(readFileSync(file,'utf8'),original);
+});
+
+test('near-limit instructions stay removable and preserve the original bytes', t => {
+  const {run,file} = fixture(t);
+  run('init','--auto');
+  const block = readFileSync(file,'utf8');
+  const original = 'é'.repeat(512*1024);
+  writeFileSync(file,original);
+  run('auto','on');
+  assert.ok(readFileSync(file,'utf8') === original);
+  writeFileSync(file,block+original);
+  run('auto','off');
+  assert.ok(readFileSync(file,'utf8') === original);
+});
+
 test('automatic fallback preserves user instructions and removes only managed text', t => {
   const {run,file} = fixture(t);
   const original = '\uFEFF# Rules\r\nKeep this.  ';
