@@ -21,7 +21,9 @@
   <a href="docs/setup.md">Help</a>
 </p>
 
-> **Switching agents?** Open the same folder in a new session. Type `continue` if your agent has the project instructions, or ask it to run `donefinch resume --brief`.
+![Codex hits a usage limit after saving a handoff. In OpenCode, typing continue resumes the task and both checkout tests pass.](docs/continue.gif)
+
+*Illustrated demo with a simulated usage limit.* Open the same folder in OpenCode and type `continue`. [How recovery works](#recover-an-interrupted-task)
 
 ## Quick start
 
