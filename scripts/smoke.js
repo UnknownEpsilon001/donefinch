@@ -1,0 +1,44 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join, resolve } from 'node:path';
+import assert from 'node:assert/strict';
+
+const tmp = mkdtempSync(join(tmpdir(), 'donefinch-pack-'));
+const project = join(tmp, 'ทดลอง Project 01');
+const prefix = join(tmp, 'prefix');
+const win = process.platform === 'win32';
+const bin = win ? prefix : join(prefix, 'bin');
+const npm = (...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args,
+  '--cache', join(tmp, 'cache'), '--ignore-scripts', '--no-audit', '--no-fund'], {encoding: 'utf8'});
+
+try {
+  const [pkg] = JSON.parse(npm('pack', '--json', '--pack-destination', tmp));
+  for (const file of pkg.files) {
+    assert.match(file.path, /^(?:bin\/donefinch\.js|src\/[a-z]+\.js|README\.md|docs\/setup\.md|package\.json)$/);
+  }
+  const archive = resolve(tmp, pkg.filename);
+  npm('install', '-g', '--prefix', prefix, archive, '--offline');
+  mkdirSync(project);
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') delete env[key];
+  env.PATH = bin + delimiter + process.env.PATH;
+  // Only fixed smoke-test arguments go through the Windows npm shim.
+  const cli = (...args) => execFileSync(win ? 'cmd.exe' : 'donefinch',
+    win ? ['/d','/c','donefinch.cmd', ...args] : args,
+    {cwd: project, encoding:'utf8', env, input:''});
+  assert.equal(cli('--version').trim(), '0.0.1');
+  assert.match(cli('--help'), /resume/);
+  cli('init', '--auto');
+  writeFileSync(join(project, 'example.js'), 'process.exitCode = 0');
+  cli('set','demo','Example','--watch','example.js');
+  cli('check','demo','--','node','example.js');
+  assert.match(cli('resume'), /PASSED\s+demo/);
+  writeFileSync(join(project, 'example.js'), 'process.exitCode = 1');
+  assert.match(JSON.parse(cli('resume','--hook')).hookSpecificOutput.additionalContext, /STALE\s+demo/);
+  cli('auto','off');
+  npm('uninstall', '-g', '--prefix', prefix, 'donefinch', '--offline');
+  console.log('Package contents, isolated install, CLI, session hook and removal passed.');
+} finally {
+  rmSync(tmp, {recursive: true, force: true});
+}

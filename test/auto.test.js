@@ -1,0 +1,61 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, mkdir, readFile, writeFile, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { init } from '../src/store.js';
+import { auto, hookOutput } from '../src/auto.js';
+
+async function project(t) {
+  const root = await mkdtemp(join(tmpdir(), 'donefinch-auto-'));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  await init(root);
+  return root;
+}
+
+test('opt-in is idempotent and preserves other session hooks and settings', async t => {
+  const root = await project(t);
+  const file = join(root, '.claude/settings.local.json');
+  await mkdir(join(root, '.claude'));
+  const original = { model: 'example', hooks: { SessionStart: [{hooks:[{type:'command',command:'echo ok'}]}] } };
+  await writeFile(file, JSON.stringify(original));
+  assert.match(await auto(root,'status'), /off/i);
+  await auto(root,'on');
+  await auto(root,'on');
+  for (const path of [file, join(root,'.codex/hooks.json')]) {
+    const groups = JSON.parse(await readFile(path,'utf8')).hooks.SessionStart;
+    assert.equal(groups.filter(g => g.hooks[0].command === 'donefinch resume --hook').length, 1);
+  }
+  assert.match(await auto(root,'status'), /on/i);
+  await auto(root,'off');
+  await auto(root,'off');
+  assert.deepEqual(JSON.parse(await readFile(file,'utf8')), original);
+});
+
+test('malformed settings prevent changes in either client', async t => {
+  const root = await project(t);
+  await mkdir(join(root,'.codex'));
+  const file = join(root,'.codex/hooks.json');
+  for (const data of ['{', '{"hooks":{"SessionStart":"foo"}}','{"hooks":null}']) {
+    await writeFile(file, data);
+    await assert.rejects(auto(root,'on'));
+    assert.equal(await readFile(file,'utf8'), data);
+    await assert.rejects(readFile(join(root,'.claude/settings.local.json')), {code:'ENOENT'});
+  }
+});
+
+test('auto never follows linked client folders', async t => {
+  const root = await project(t);
+  await mkdir(join(root, 'outside'));
+  await symlink(join(root,'outside'), join(root,'.codex'), process.platform==='win32'?'junction':'dir');
+  await assert.rejects(auto(root,'on'));
+  await assert.rejects(readFile(join(root,'outside/hooks.json')), {code:'ENOENT'});
+});
+
+test('hook uses bounded SessionStart context', () => {
+  const {hookSpecificOutput: out} = hookOutput('STALE pay\n'+'x'.repeat(30000));
+  assert.equal(out.hookEventName, 'SessionStart');
+  assert.match(out.additionalContext,/STALE pay/);
+  assert.match(out.additionalContext,/truncated/);
+  assert.ok(out.additionalContext.length < 5000);
+});
