@@ -1,0 +1,61 @@
+# Private research, implementation plans and work logs
+/.local/
+/phase-*/
+/phase-*.csv
+/phase-*.md
+/phase-*.html
+/github-1000-stars-*.csv
+/PROGRESS.md
+/.donefinch/
+
+# Local Claude instructions
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+AGENTS.override.md
+GEMINI.md
+.claude/
+.agents/
+.codex/
+.cursor/
+.cursorrules
+.windsurf/
+.opencode/
+.aider*
+.mcp.json
+.github/copilot-instructions.md
+
+# Secrets and local credentials
+.env
+.env.*
+.envrc
+.npmrc
+.aws/
+.ssh/
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+
+# Dependencies, build and test output
+node_modules/
+dist/
+build/
+coverage/
+.nyc_output/
+.cache/
+*.tgz
+*.log
+*.tsbuildinfo
+
+# Editor, OS and temporary files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.tmp
+*~
