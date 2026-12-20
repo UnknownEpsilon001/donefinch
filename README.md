@@ -116,6 +116,10 @@ Run `donefinch auto off` in each enabled project. Your recorded checks stay in p
 
 Run `npm test` for automated tests and `npm run smoke` for an isolated package install, command check and removal. The [test workflow](.github/workflows/test.yml) covers Windows, macOS and Ubuntu with Node 22, 24 and 26.
 
+## Support Donefinch
+
+If Donefinch saved you a test run, [buy me a coffee on Ko-fi](https://ko-fi.com/unknownaimo).
+
 ## License
 
 [MIT](LICENSE) © 2026 UnknownEpsilon001
