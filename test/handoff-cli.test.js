@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse } from '../src/args.js';
-import { renderHandoff } from '../src/report.js';
+import { renderBrief } from '../src/report.js';
 
 const bin = fileURLToPath(new URL('../bin/donefinch.js', import.meta.url));
 
@@ -39,8 +39,10 @@ test('large startup reports preserve blockers, drift and urgent checks within bu
     blockers: Array.from({ length: 5 }, (_, i) => i + long.slice(2)),
     done: [long], decisions: [long], files: [], checkIds: [],
   } };
-  const report = renderHandoff(saved, 'FAILED    expiry\nSTALE     cards', true);
-  assert.ok(report.length <= 4200);
+  const report = renderBrief(saved, [
+    {status:'FAILED',task:{id:'expiry'},reasons:[]}, {status:'STALE',task:{id:'cards'},reasons:[]},
+  ]);
+  assert.ok(report.length <= 1600);
   assert.ok(report.isWellFormed());
   assert.match(report, /Test limits/);
   assert.match(report, /Blocker: 4/);

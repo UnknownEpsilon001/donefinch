@@ -3,6 +3,8 @@ export const help = `Donefinch — resume work and project checks across coding 
 From the project root:
   donefinch init [--auto]                     Initialize local state
   donefinch auto on|off|status                Manage startup hooks and agent skills
+  donefinch global on|off|status              Manage user instructions for future projects
+  donefinch resume --brief                    Read compact context for the current project
   donefinch set ID "Requirement" [--watch PATH]...
   donefinch check ID "--" PROGRAM [ARG...]
   donefinch resume                            Review handoff and checks without running them
@@ -19,7 +21,7 @@ Example:
   donefinch set login "Test login" --watch src --watch test/login.test.js
   donefinch check login "--" node --test test/login.test.js
 
-Auto mode requires trusted agent hooks. Declare all relevant files and folders.
+Auto mode adds AGENTS.md instructions. Startup hooks need client trust.
 Only run authorized checks. Each check replaces the previous result for its ID.`;
 
 export const starter = `Agent prompt:
@@ -36,7 +38,7 @@ export function clean(value) {
 
 const order = ['FAILED', 'UNKNOWN', 'STALE', 'UNTESTED', 'PASSED'];
 
-export function renderHandoff({ revision, handoff, warnings }, report = '', hook = false) {
+export function renderHandoff({ revision, handoff, warnings }, report = '') {
   const header = 'Handoff revision ' + revision;
   if (!handoff) return [header + ' (empty)', report].filter(Boolean).join('\n');
   const { savedAt, status, goal, next, blockers, decisions, done, files, checkIds } = handoff;
@@ -57,20 +59,54 @@ export function renderHandoff({ revision, handoff, warnings }, report = '', hook
     ...(checkIds.length ? ['Checks: ' + checkIds.join(', ')] : []),
   ];
   const checks = report ? report.replace('\nNext: Review ', '\nChecks: Review ') : '';
-  const full = [...main, ...drift, ...details, checks].filter(Boolean).join('\n');
-  if (!hook || full.length <= 4200) return full;
+  return [...main, ...drift, ...details, checks].filter(Boolean).join('\n');
+}
 
-  // Preserve the current action and blockers even with a long history of checks.
-  const lines = [...main.map(line => line.length > 360 ? clean(line) : line), ...drift.slice(0, 2)];
-  const notice = '[truncated; use donefinch resume]';
-  let remaining = 4200 - lines.join('\n').length - notice.length - 1;
-  const urgent = checks.split('\n').filter(line => /^(FAILED|UNKNOWN|STALE) /.test(line));
-  for (const line of [...urgent, ...drift.slice(2), ...details]) {
-    if (remaining < line.length + 1) break;
-    remaining -= line.length + 1;
+export const briefLimit = 1600;
+export const truncation = '[truncated: read donefinch resume before acting]';
+
+export function renderBrief(saved, rows) {
+  const h = saved?.handoff;
+  const lines = [];
+  let clipped = false;
+  function add(line, limit = 320) {
+    if (line.length > limit) {
+      clipped = true;
+      line = line.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, '') + '…';
+    }
     lines.push(line);
   }
-  return [...lines, notice].join('\n');
+  if (!h) {
+    add('No saved goal. Ask what to continue. Revision ' + (saved?.revision ?? 'unknown'));
+  } else {
+    add('Handoff revision ' + saved.revision + ' · ' + h.status + ' · ' + h.savedAt);
+    add('Goal: ' + h.goal);
+    if (h.next) add('Next: ' + h.next);
+    for (const value of h.blockers) add('Blocker: ' + value, 100);
+    for (const warning of saved.warnings.slice(0, 2)) add('Warning: ' + clean(warning), 100);
+  }
+  const checks = [...rows].sort((a,b) => order.indexOf(a.status) - order.indexOf(b.status));
+  const urgent = checks.filter(row => order.indexOf(row.status) < 3);
+  for (const row of urgent) add(row.status + ' ' + row.task.id);
+  if (h) {
+    for (const value of h.decisions) add('Decision: ' + value);
+    for (const value of h.done) add('Done: ' + value);
+    for (const warning of saved.warnings.slice(2)) add('Warning: ' + clean(warning));
+  }
+  for (const row of urgent) {
+    for (const reason of row.reasons) add(row.task.id + ' ' + clean(reason));
+  }
+  if (h?.files.length) add('Files: ' + h.files.join(', '), 240);
+  for (const row of checks.slice(urgent.length)) {
+    add(row.status + ' ' + row.task.id + (row.status === 'UNTESTED' ? ' ' + clean(row.task.title) : ''));
+  }
+  let body = lines.join('\n');
+  if (!clipped && body.length <= briefLimit) return body;
+  while (body.length + truncation.length + 1 > briefLimit) {
+    lines.pop();
+    body = lines.join('\n');
+  }
+  return body + '\n' + truncation;
 }
 
 export function render(rows) {

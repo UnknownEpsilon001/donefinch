@@ -40,6 +40,10 @@ export function parse(argv) {
   }
   if (argv.length === 1 && command === '--version') return { command: 'version' };
   if (command === 'handoff') return handoff(id, argv.slice(2));
+  if (command === 'global' && argv.length === 2 && ['on', 'off', 'status'].includes(id)) {
+    return { command, action: id };
+  }
+  if (command === 'resume' && argv.length === 2 && id === '--brief') return { command, brief: true };
   if (command === 'init' && (argv.length === 1 || (argv.length === 2 && id === '--auto'))) {
     return { command, auto: id === '--auto' };
   }

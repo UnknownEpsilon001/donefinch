@@ -1,9 +1,9 @@
 import { usage } from './args.js';
-import { auto, hookOutput } from './auto.js';
+import { auto, configureGlobal, hookOutput } from './auto.js';
 import { readHandoff, saveHandoff, clearHandoff } from './handoff.js';
 import { normalizeWatches, snapshot, diff } from './inputs.js';
 import { setTask, assess } from './model.js';
-import { clean, render, renderHandoff, starter } from './report.js';
+import { clean, render, renderBrief, renderHandoff, starter } from './report.js';
 import { execute } from './run.js';
 import { init, read, withWriter, save } from './store.js';
 
@@ -23,7 +23,7 @@ async function stdinHandoff() {
   }
 }
 
-async function resume(root, hook) {
+async function resume(root, brief) {
   const { tasks } = await read(root);
   const cache = new Map();
   const rows = [];
@@ -41,15 +41,17 @@ async function resume(root, hook) {
     }
     rows.push({ task, ...assess(task, current) });
   }
-  const report = render(rows);
   let saved;
   try {
     saved = await readHandoff(root);
   } catch {
-    return 'Handoff unavailable. Inspect it with donefinch handoff show.\n' + report;
+    return 'Handoff unavailable. Ask before continuing. Inspect it with donefinch handoff show.\n' +
+      (brief ? renderBrief(null, rows) : render(rows));
   }
+  if (brief) return renderBrief(saved, rows);
+  const report = render(rows);
   if (!saved.revision) return report;
-  return renderHandoff(saved, report, hook);
+  return renderHandoff(saved, report);
 }
 
 async function check(root, op, state, now) {
@@ -99,6 +101,9 @@ export async function dispatch(op, { root, now = () => new Date().toISOString() 
       if (op.auto) console.log(await auto(root, 'on'));
       else console.log('For automatic SessionStart reports in trusted projects, run donefinch auto on.\n\n' + starter);
       return 0;
+    case 'global':
+      console.log(await configureGlobal(op.action));
+      return 0;
     case 'auto':
       console.log(await auto(root, op.action));
       return 0;
@@ -114,7 +119,7 @@ export async function dispatch(op, { root, now = () => new Date().toISOString() 
       return 0;
     }
     case 'resume': {
-      const report = await resume(root, op.hook);
+      const report = await resume(root, op.hook || op.brief);
       console.log(op.hook ? JSON.stringify(hookOutput(report)) : report);
       return 0;
     }

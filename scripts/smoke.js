@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -33,6 +33,8 @@ try {
   assert.equal(cli('--version').trim(), manifest.version);
   assert.match(cli('--help'), /resume/);
   cli('init', '--auto');
+  const instructions = join(project, 'AGENTS.md');
+  assert.match(readFileSync(instructions,'utf8'), /donefinch resume --brief/);
   writeFileSync(join(project, 'example.js'), 'process.exitCode = 0');
   cli('set','demo','Example','--watch','example.js');
   cli('check','demo','--','node','example.js');
@@ -51,10 +53,12 @@ try {
   const context = JSON.parse(cli('resume','--hook')).hookSpecificOutput.additionalContext;
   assert.match(context, /STALE\s+demo/);
   assert.match(context, /Retest/);
+  assert.match(cli('resume','--brief'), /Retest/);
   cli('handoff', 'clear', '--revision', '1');
   assert.doesNotMatch(cli('resume'), /Checkout/);
   assert.match(cli('resume'), /STALE\s+demo/);
   cli('auto','off');
+  assert.equal(existsSync(instructions), false);
   npm('uninstall', '-g', '--prefix', prefix, 'donefinch', '--offline');
   console.log('Package contents, isolated install, CLI, session hook and removal passed.');
 } finally {

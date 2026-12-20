@@ -19,7 +19,7 @@ donefinch --version
 donefinch --help
 ```
 
-Use Node.js 22.13 or newer. If Donefinch already works and its help lists handoff commands, skip the install. If an older Donefinch build lacks handoff support, update it using step 3. Stop if a different program owns the command. A missing Donefinch command on a new machine is expected.
+Use Node.js 22.13 or newer. If Donefinch already works and its help lists `global` and `resume --brief`, skip the install. If an older Donefinch build lacks these commands, update it using step 3. Stop if a different program owns the command. A missing Donefinch command on a new machine is expected.
 
 ## 3. Install or update once
 
@@ -35,7 +35,11 @@ Run `donefinch --version` and `donefinch --help` again. Confirm the executable i
 - **Download failed.** Check connectivity to codeload.github.com or use the offline archive instructions in the setup guide.
 - **Missing prerequisites or permission errors.** Identify the specific missing tool or permission. Use the [installation help](docs/setup.md#installation-help) for user-owned prefixes. Do not use administrator privileges or change persistent PATH settings without permission.
 
-## 4. Enable this project
+## 4. Enable the requested scope
+
+**All projects only when explicitly requested.** Run `donefinch global status`, check the paths, then run `donefinch global on` and `donefinch global status`. Expect managed instructions for Codex, Claude Code and OpenCode. Report skipped files. Leave project files alone unless project auto mode was also requested. Restart the client in a trusted project. Explain that the agent initializes local state on first use. Undo with `donefinch global off`. For global-only setup, finish here.
+
+**This project by default.**
 
 Return to the confirmed root. Run this even when the CLI was already installed. Repeating it preserves existing task records.
 
@@ -43,9 +47,9 @@ Return to the confirmed root. Run this even when the CLI was already installed. 
 donefinch init --auto
 ```
 
-Expect local state under `.donefinch/`, a SessionStart hook in `.codex/hooks.json` and `.claude/settings.local.json`, and a skill at each of these paths.
+Expect local state under `.donefinch/`, a managed `AGENTS.md` section for Codex and OpenCode, a SessionStart hook in `.codex/hooks.json` and `.claude/settings.local.json`, and a skill at each of these paths.
 
-- `.agents/skills/donefinch/SKILL.md` for Codex
+- `.agents/skills/donefinch/SKILL.md` for Codex and OpenCode
 - `.claude/skills/donefinch/SKILL.md` for Claude Code
 
 Only one supported client is needed. Do not install or authenticate a second client. If the CLI reports a custom skill, leave it intact and tell the user which path needs review. If settings are malformed or protected, report the exact blocker. Do not replace settings or grant trust yourself.
@@ -59,9 +63,9 @@ donefinch resume
 donefinch resume --hook
 ```
 
-Confirm both SessionStart entries and both skills show `on`. Check that the last command returns JSON with `hookSpecificOutput.hookEventName` equal to `SessionStart` and a nonempty `additionalContext`. An empty task list is fine. Do not add sample tasks, rerun project tests or paste private report contents into chat.
+Confirm the AGENTS.md fallback, both SessionStart entries and both skills show `on`. Check that the last command returns JSON with `hookSpecificOutput.hookEventName` equal to `SessionStart` and a nonempty `additionalContext`. An empty task list is fine. Do not add sample tasks, rerun project tests or paste private report contents into chat.
 
-Tell the user the installed version, target folder, configuration status and any blockers. Distinguish a valid local hook response from delivery in a fresh session. Share this final step.
+Tell the user the installed version, target folder, configuration status and any blockers. Distinguish a valid local hook response from delivery in a fresh session. For OpenCode, restart the project and use `continue` after a checkpoint. No hook approval is needed in OpenCode. For Codex and Claude Code, share this final step.
 
 > Open your client in this folder. Review project trust and the SessionStart command `donefinch resume --hook` in `/hooks`. If you trust it, approve it and start a fresh session. Ask “Without running tools, what did Donefinch report at startup?”
 
