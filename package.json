@@ -6,7 +6,7 @@
   "type": "module",
   "engines": { "node": ">=22.13.0" },
   "bin": { "donefinch": "bin/donefinch.js" },
-  "files": ["bin/", "src/", "README.md", "docs/setup.md", "skills/donefinch/SKILL.md"],
+  "files": ["bin/", "src/", "README.md", "INSTALL.md", "docs/setup.md", "skills/donefinch/SKILL.md"],
   "scripts": {
     "test": "node --test",
     "smoke": "node scripts/smoke.js"

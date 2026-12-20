@@ -1,0 +1,66 @@
+# Install Donefinch for the user
+
+Use this guide when the user asks you to install Donefinch and enable automatic session reports. Complete the steps you can run yourself. The user handles sign-in, project trust and hook approval. Follow their permission settings and project instructions.
+
+## 1. Identify the target
+
+Keep the user's current project as the working directory throughout setup. Confirm its root from the open workspace and project files. If the target is ambiguous, ask which folder to use. Do not initialize the user's home directory, a temporary clone of Donefinch or a different checkout.
+
+Use the same environment as the coding agent. Windows, WSL, development containers and remote workspaces may have separate installations. Note existing changes to agent settings. Do not stage, commit or upload the user's files.
+
+## 2. Check the CLI
+
+Run these commands separately. On Windows PowerShell, use `npm.cmd` and `donefinch.cmd` if script execution is restricted.
+
+```sh
+node --version
+npm --version
+donefinch --version
+donefinch --help
+```
+
+Use Node.js 22.13 or newer. If Donefinch already works and its help mentions agent skills, skip the install. If an older Donefinch build lacks skills, update it using step 3. Stop if a different program owns the command. A missing Donefinch command on a new machine is expected.
+
+## 3. Install or update once
+
+For a fresh install, check `git --version`. Install with the user's npm configuration. This command requires Git access to the private repository.
+
+```sh
+npm install -g "git+https://github.com/UnknownEpsilon001/donefinch.git"
+```
+
+Run `donefinch --version` and `donefinch --help` again. Confirm the executable is on PATH in the environment where the agent starts. Do not use the public npm name, switch to an unrelated fork, change machine policies or print credentials.
+
+- **GitHub access failed.** Check `git ls-remote https://github.com/UnknownEpsilon001/donefinch.git HEAD`. Ask the user to sign in through their Git credential manager if necessary. Access to the guide through a connector does not guarantee Git access.
+- **Missing prerequisites or permission errors.** Identify the specific missing tool or permission. Use the [installation help](docs/setup.md#installation-help) for user-owned prefixes. Do not use administrator privileges or change persistent PATH settings without permission.
+
+## 4. Enable this project
+
+Return to the confirmed root. Run this even when the CLI was already installed. Repeating it preserves existing task records.
+
+```sh
+donefinch init --auto
+```
+
+Expect local state under `.donefinch/`, a SessionStart hook in `.codex/hooks.json` and `.claude/settings.local.json`, and a skill at each of these paths.
+
+- `.agents/skills/donefinch/SKILL.md` for Codex
+- `.claude/skills/donefinch/SKILL.md` for Claude Code
+
+Only one supported client is needed. Do not install or authenticate a second client. If the CLI reports a custom skill, leave it intact and tell the user which path needs review. If settings are malformed or protected, report the exact blocker. Do not replace settings or grant trust yourself.
+
+## 5. Verify and hand back
+
+```sh
+donefinch auto status
+donefinch resume
+donefinch resume --hook
+```
+
+Confirm both SessionStart entries and both skills show `on`. Check that the last command returns JSON with `hookSpecificOutput.hookEventName` equal to `SessionStart` and a nonempty `additionalContext`. An empty task list is fine. Do not add sample tasks, rerun project tests or paste private report contents into chat.
+
+Tell the user the installed version, target folder, configuration status and any blockers. Distinguish a valid local hook response from delivery in a fresh session. Give them this final step:
+
+> Open your client in this folder. Review project trust and the SessionStart command `donefinch resume --hook` in `/hooks`. If you trust it, approve it and start a fresh session. Ask “Without running tools, what did Donefinch report at startup?”
+
+If the client does not receive the report, use the [troubleshooting steps](docs/setup.md#missing-report). To remove the integration, run `donefinch auto off` in the same project. This keeps the saved checks.

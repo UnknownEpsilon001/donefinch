@@ -1,5 +1,7 @@
 # Donefinch setup and troubleshooting
 
+Want your coding agent to handle setup? [Copy the installation prompt](../README.md#install-with-your-ai-agent). Agents should follow the [installation guide](../INSTALL.md).
+
 [Quick start](../README.md) · [Verify auto mode](#verify-auto-mode) · [Missing report](#missing-report) · [Uninstall](#turn-off-or-uninstall)
 
 ## Installation help

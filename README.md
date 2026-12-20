@@ -2,6 +2,25 @@
 
 **See what still needs testing when you open a new Codex session.** Donefinch remembers which files each check covered. If a payment fixture changes overnight, you'll know to rerun the payment test while leaving the login result alone.
 
+## Install with your AI agent
+
+Open **the project you want to track** in Codex, Claude Code or another coding agent with terminal access. Copy this whole prompt into the chat.
+
+```text
+Install Donefinch for me in the current project. Read and follow
+https://github.com/UnknownEpsilon001/donefinch/blob/main/INSTALL.md
+If the page is private, use authenticated GitHub access or run
+gh api repos/UnknownEpsilon001/donefinch/contents/INSTALL.md -H "Accept: application/vnd.github.raw+json"
+Install the CLI if needed, enable auto mode and the bundled skill, and verify both.
+Preserve my existing work. Leave login and hook approval to me.
+```
+
+Your agent needs access to this private repository. After setup, review the project's **SessionStart** command `donefinch resume --hook` in `/hooks` and open a fresh session. [Check that it worked](docs/setup.md#verify-auto-mode).
+
+Prefer the terminal? [Install with one command](#1-install-once). Already set up? [Try a task](#3-ask-codex-to-track-a-task).
+
+## What the next session sees
+
 ```text
 STALE     pay     Reject expired cards
                   Changed: fixtures/cards.json
